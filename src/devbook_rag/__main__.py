@@ -1,6 +1,6 @@
 """Punto de entrada del proyecto Developer Book Knowledge Assistant."""
 
-__version__ = "0.1.0"
+from devbook_rag import __version__
 
 
 def main() -> None:

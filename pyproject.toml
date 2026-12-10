@@ -1,0 +1,107 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "devbook-rag"
+version = "0.1.0"
+description = "Sistema RAG de asistencia tecnica sobre literatura especializada para desarrolladores."
+readme = "README.md"
+requires-python = ">=3.13"
+license = { text = "MIT" }
+authors = [{ name = "Joel Cabrera" }]
+keywords = ["rag", "llamaindex", "qdrant", "chainlit", "pdf"]
+classifiers = [
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
+  "Typing :: Typed",
+]
+
+dependencies = [
+  # --- Ingesta / PDF ---
+  # Se queda en 1.x: PyMuPDF 2.x arrastra onnxruntime, sin wheels para Python 3.15.
+  "pymupdf>=1.28.2,<2",
+  "tiktoken>=0.14,<0.15",
+
+  # --- Framework RAG ---
+  "llama-index-core>=0.14.26,<0.15",
+  "llama-index-llms-openai>=0.9.1,<0.10",
+  "llama-index-embeddings-openai>=0.8.0,<0.9",
+  "llama-index-vector-stores-qdrant>=0.11.0,<0.12",
+
+  # --- Vector store (modo embebido en Fase 1) ---
+  "qdrant-client>=1.20,<2",
+  "portalocker>=4.4,<5",
+
+  # --- Generacion ---
+  "openai>=3.66,<4",
+
+  # --- Interfaz ---
+  "chainlit>=2.11,<3",
+  # Workaround de cadena: chainlit -> literalai -> traceloop-sdk importa
+  # `LogExporter`, eliminado en opentelemetry-sdk 1.46. Sin este techo,
+  # `import chainlit` falla con ImportError.
+  "opentelemetry-sdk>=1.38,<1.46",
+
+  # --- Configuracion / utilidades ---
+  "pydantic-settings>=2.16,<3",
+  "python-dotenv>=1.0,<2",
+  "rich>=15,<16",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=9.2,<10",
+  "pytest-asyncio>=1.5,<2",
+  "ruff>=0.17,<0.18",
+  "mypy>=2.4,<3",
+]
+
+[project.scripts]
+devbook = "devbook_rag.__main__:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/devbook_rag"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/devbook_rag", "docs", "tests", "README.md"]
+
+# ---------------------------------------------------------------- Ruff
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "C4", "PTH", "RUF"]
+ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["devbook_rag"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+# ---------------------------------------------------------------- Pytest
+[tool.pytest.ini_options]
+minversion = "9.0"
+pythonpath = ["src"]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = "-ra --strict-markers"
+markers = [
+  "integration: pruebas que requieren red o el PDF real (lentas)",
+]
+asyncio_default_fixture_loop_scope = "function"
+
+# ---------------------------------------------------------------- Mypy
+[tool.mypy]
+python_version = "3.13"
+mypy_path = "src"
+files = ["src", "tests"]
+ignore_missing_imports = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+check_untyped_defs = true
