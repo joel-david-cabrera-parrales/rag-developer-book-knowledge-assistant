@@ -64,6 +64,7 @@ class IngestionService:
         Args:
             pdf_path: Ruta al archivo PDF.
             book_id: Identificador opcional del libro (Fase 2 multi-libro).
+                Si no se pasa, se usa ``settings.book_id``.
             exclude_pages: Números de página a descartar (RF02).
 
         Returns:
@@ -75,6 +76,8 @@ class IngestionService:
             VectorStoreError: Si falla la indexación.
         """
         pages = self._pdf_parser.extract_pages(pdf_path)
+        if book_id is None:
+            book_id = self._settings.book_id
 
         exclude_set = set(exclude_pages or [])
         if self._settings.book_exclude_pages:

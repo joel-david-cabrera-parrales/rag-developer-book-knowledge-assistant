@@ -25,7 +25,7 @@ class OpenAIEmbeddingAdapter:
     ) -> None:
         self._settings = settings
         self._model = model or settings.openai_embedding_model
-        self._client = client or OpenAI()
+        self._client = client or OpenAI(api_key=settings.openai_api_key)
 
     @property
     def dimensions(self) -> int:

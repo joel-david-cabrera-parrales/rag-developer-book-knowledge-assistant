@@ -29,7 +29,7 @@ class OpenAIAdapter:
         self._settings = settings
         self._model = model or settings.openai_chat_model
         self._max_output_tokens = max_output_tokens or settings.llm_max_output_tokens
-        self._client = client or OpenAI()
+        self._client = client or OpenAI(api_key=settings.openai_api_key)
 
     def generate(
         self,

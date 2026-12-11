@@ -1,21 +1,15 @@
 """Container de inyección de dependencias.
 
-Instancia los adapters de infraestructura y los inyecta en los servicios de
+Instancia los adaptadores de infraestructura y los inyecta en los servicios de
 negocio, según el proveedor configurado en :class:`devbook_rag.config.settings.Settings`.
+
+Los adaptadores se instancian de forma perezosa (dentro de cada método) para
+que el simple hecho de importar el contenedor (o ejecutar ``devbook --version``)
+no cargue librerías pesadas como PyMuPDF.
 """
 
 from __future__ import annotations
 
-from devbook_rag.adapters.embeddings.ollama_embedding_adapter import (
-    OllamaEmbeddingAdapter,
-)
-from devbook_rag.adapters.embeddings.openai_embedding_adapter import (
-    OpenAIEmbeddingAdapter,
-)
-from devbook_rag.adapters.llm.ollama_llm_adapter import OllamaAdapter
-from devbook_rag.adapters.llm.openai_llm_adapter import OpenAIAdapter
-from devbook_rag.adapters.pdf.pymupdf_adapter import PyMuPDFAdapter
-from devbook_rag.adapters.vector.qdrant_adapter import QdrantAdapter
 from devbook_rag.config.settings import Settings
 from devbook_rag.domain.ports import (
     EmbeddingPort,
@@ -31,31 +25,50 @@ from devbook_rag.services.retrieval_service import RetrievalService
 class Container:
     """Contenedor de dependencias del proyecto.
 
-    Construye los adapters de infraestructura y los servicios de negocio,
+    Construye los adaptadores de infraestructura y los servicios de negocio,
     inyectando los puertos adecuados según la configuración.
     """
 
     def __init__(self, settings: Settings | None = None) -> None:
         self._settings = settings or Settings()
+        self._vector_store: VectorStorePort | None = None
 
     @property
     def settings(self) -> Settings:
         return self._settings
 
     def pdf_parser(self) -> PDFParserPort:
+        from devbook_rag.adapters.pdf.pymupdf_adapter import PyMuPDFAdapter
+
         return PyMuPDFAdapter()
 
     def vector_store(self) -> VectorStorePort:
-        return QdrantAdapter(settings=self._settings)
+        if self._vector_store is None:
+            from devbook_rag.adapters.vector.qdrant_adapter import QdrantAdapter
+
+            self._vector_store = QdrantAdapter(settings=self._settings)
+        return self._vector_store
 
     def embedding(self) -> EmbeddingPort:
         if self._settings.llm_provider == "ollama":
+            from devbook_rag.adapters.embeddings.ollama_embedding_adapter import (
+                OllamaEmbeddingAdapter,
+            )
+
             return OllamaEmbeddingAdapter(settings=self._settings)
+        from devbook_rag.adapters.embeddings.openai_embedding_adapter import (
+            OpenAIEmbeddingAdapter,
+        )
+
         return OpenAIEmbeddingAdapter(settings=self._settings)
 
     def llm(self) -> LLMPort:
         if self._settings.llm_provider == "ollama":
+            from devbook_rag.adapters.llm.ollama_llm_adapter import OllamaAdapter
+
             return OllamaAdapter(settings=self._settings)
+        from devbook_rag.adapters.llm.openai_llm_adapter import OpenAIAdapter
+
         return OpenAIAdapter(settings=self._settings)
 
     def ingestion_service(self) -> IngestionService:
@@ -79,3 +92,11 @@ class Container:
             llm=self.llm(),
             settings=self._settings,
         )
+
+    def close(self) -> None:
+        """Libera recursos de los adaptadores (por ejemplo, cierra Qdrant)."""
+        if self._vector_store is not None:
+            close_fn = getattr(self._vector_store, "close", None)
+            if callable(close_fn):
+                close_fn()
+            self._vector_store = None

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic_settings import BaseSettings
 
 
@@ -19,14 +21,15 @@ class Settings(BaseSettings):
     }
 
     # Proveedor de IA
-    llm_provider: str = "openai"  # "openai" u "ollama"
+    llm_provider: Literal["openai", "ollama"] = "openai"
     ollama_host: str = "http://localhost:11434"
 
-    # Modelos OpenAI
+    # OpenAI
+    openai_api_key: str | None = None
     openai_embedding_model: str = "text-embedding-3-small"
     openai_chat_model: str = "gpt-4o-mini"
 
-    # Modelos Ollama
+    # Ollama
     ollama_embedding_model: str = "nomic-embed-text"
     ollama_chat_model: str = "llama3.1:8b"
 
@@ -34,6 +37,8 @@ class Settings(BaseSettings):
     chunk_size_tokens: int = 600
     chunk_overlap_ratio: float = 0.10
     book_exclude_pages: str = ""  # "1-8,12" o vacío
+    book_id: str | None = None
+    book_pdf_path: str | None = None
 
     # Recuperación
     retrieval_top_k: int = 4
@@ -42,7 +47,6 @@ class Settings(BaseSettings):
     # Generación
     llm_temperature: float = 0.0
     llm_max_output_tokens: int = 1024
-    book_id: str | None = None
 
     # Vector store
     qdrant_collection: str = "devbook_chunks"
@@ -50,3 +54,7 @@ class Settings(BaseSettings):
 
     # Respuesta
     abstention_message: str = "Esta información no se encuentra en el libro proporcionado"
+
+    # Aplicación
+    app_env: str = "local"
+    log_level: str = "INFO"

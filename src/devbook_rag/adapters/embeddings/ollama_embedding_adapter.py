@@ -29,29 +29,36 @@ class OllamaEmbeddingAdapter:
 
     @property
     def dimensions(self) -> int:
-        """Dimensión de los vectores generados por el modelo."""
-        if self._model == "nomic-embed-text":
-            return 768
-        if self._model == "mxbai-embed-large":
-            return 1024
-        if self._model == "all-minilm":
-            return 384
-        return 768
+        """Dimensión de los vectores generados por el modelo.
+
+        Nota: Ollama no expende una API fiable para consultar la dimensión
+        de un modelo de embeddings. El valor se infiere del nombre del modelo
+        y, si es desconocido, se levanta un error en vez de devolver un valor
+        silencioso que podría corromper el índice.
+        """
+        known: dict[str, int] = {
+            "nomic-embed-text": 768,
+            "mxbai-embed-large": 1024,
+            "all-minilm": 384,
+        }
+        if self._model in known:
+            return known[self._model]
+        raise EmbeddingError(
+            f"Dimensión desconocida para el modelo de embeddings '{self._model}'. "
+            "Especifica un modelo conocido o añádelo a la tabla de dimensiones."
+        )
 
     def embed_documents(
         self,
         texts: Sequence[str],
     ) -> Sequence[tuple[float, ...]]:
-        """Genera embeddings para un lote de fragmentos."""
+        """Genera embeddings para un lote de fragmentos en una sola petición."""
         try:
-            vectors: list[tuple[float, ...]] = []
-            for text in texts:
-                response = self._client.embeddings(
-                    model=self._model,
-                    prompt=text,
-                )
-                vectors.append(tuple(response["embedding"]))
-            return tuple(vectors)
+            response = self._client.embed(
+                model=self._model,
+                input=list(texts),
+            )
+            return tuple(tuple(item) for item in response["embeddings"])
         except ollama.ResponseError as exc:
             raise EmbeddingError(f"Error de Ollama al generar embeddings: {exc}") from exc
         except Exception as exc:
@@ -62,11 +69,11 @@ class OllamaEmbeddingAdapter:
     def embed_query(self, text: str) -> tuple[float, ...]:
         """Genera el embedding de una consulta del usuario."""
         try:
-            response = self._client.embeddings(
+            response = self._client.embed(
                 model=self._model,
-                prompt=text,
+                input=[text],
             )
-            return tuple(response["embedding"])
+            return tuple(response["embeddings"][0])
         except ollama.ResponseError as exc:
             raise EmbeddingError(
                 f"Error de Ollama al generar embedding de consulta: {exc}"

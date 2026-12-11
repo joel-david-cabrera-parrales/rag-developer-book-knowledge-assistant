@@ -7,6 +7,7 @@ Responde preguntas usando exclusivamente el contenido de libros técnicos en PDF
 - **Nada de alucinaciones**: respuesta restringida al contexto recuperado.
 - **Trazable**: cada afirmación se acompaña de libro y número de página.
 - **Local y reproducible**: vectores persistidos en disco, sin reindexar al reiniciar.
+- **Multi-proveedor**: soporta OpenAI y Ollama (local) mediante variable de entorno.
 
 > Especificación completa del proyecto en [`docs/proyecto-constitucion.md`](docs/proyecto-constitucion.md).
 
@@ -17,10 +18,8 @@ Responde preguntas usando exclusivamente el contenido de libros técnicos en PDF
 | Fase | Alcance | Estado |
 | :--- | :--- | :--- |
 | **Scaffold** | Estructura, dependencias, configuración `.env`, entrypoint | ✅ Completado |
-| **Fase 1 (MVP)** | Ingesta CLI · recuperación densa · prompt anti-alucinación · chat Chainlit | 🚧 En desarrollo |
-| **Fase 2** | Multi-libro · búsqueda híbrida · reranking · Qdrant en Docker | ⏳ Pendiente |
-
-Actualmente el repositorio contiene el esqueleto y las dependencias; la ingesta y la interfaz aún no están implementadas.
+| **Fase 1 (MVP)** | Ingesta CLI · recuperación densa · prompt anti-alucinación · chat CLI | 🚧 En desarrollo |
+| **Fase 2** | Multi-libro · búsqueda híbrida · reranking · Qdrant en Docker · UI Chainlit | ⏳ Pendiente |
 
 ---
 
@@ -32,9 +31,9 @@ Actualmente el repositorio contiene el esqueleto y las dependencias; la ingesta 
 | Framework RAG | LlamaIndex |
 | Parser de PDF | PyMuPDF (`fitz`) |
 | Base vectorial | Qdrant (modo embebido en Fase 1) |
-| Embeddings | OpenAI `text-embedding-3-small` |
-| Generador | OpenAI `gpt-4o-mini` |
-| Interfaz | Chainlit |
+| Embeddings | OpenAI `text-embedding-3-small` / Ollama `nomic-embed-text` |
+| Generador | OpenAI `gpt-4o-mini` / Ollama `llama3.1:8b` |
+| Interfaz | CLI (`devbook`) · Chainlit (Fase 2) |
 | Configuración | `pydantic-settings` + `.env` |
 
 ---
@@ -43,7 +42,8 @@ Actualmente el repositorio contiene el esqueleto y las dependencias; la ingesta 
 
 - **Python 3.13 o superior** (`python --version`). Verificado en 3.15.
 - **Git**
-- **Cuenta de OpenAI** con API key (la indexación de un libro de ~200 páginas cuesta menos de $0.01 USD).
+- **Cuenta de OpenAI** con API key (si usas `LLM_PROVIDER=openai`). La indexación de un libro de ~200 páginas cuesta menos de $0.01 USD.
+- **Ollama instalado y ejecutando** (si usas `LLM_PROVIDER=ollama`). Descarga desde https://ollama.com.
 - ~1 GB de espacio libre (dependencias + índice vectorial).
 
 ---
@@ -74,7 +74,7 @@ source .venv/bin/activate
 ```
 
 > Si PowerShell bloquea el script de activación:
-> `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`
+> `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`  
 > (afecta solo a esa sesión de terminal).
 >
 > Si no quieres activar nada, puedes usar `.\.venv\Scripts\python.exe` en lugar de `python` en cada comando.
@@ -100,10 +100,22 @@ python -m pip install -e .
 Copy-Item .env.example .env      # macOS/Linux: cp .env.example .env
 ```
 
-Edita `.env` y completa como mínimo la clave de OpenAI:
+Edita `.env` y completa como mínimo:
+
+**Para OpenAI (proveedor por defecto):**
 
 ```dotenv
+LLM_PROVIDER=openai
 OPENAI_API_KEY=sk-...
+```
+
+**Para Ollama (local, sin API key):**
+
+```dotenv
+LLM_PROVIDER=ollama
+OLLAMA_HOST=http://localhost:11434
+OLLAMA_EMBEDDING_MODEL=nomic-embed-text
+OLLAMA_CHAT_MODEL=llama3.1:8b
 ```
 
 El resto de valores funcionan con los defaults. Referencia completa en [Variables de entorno](#variables-de-entorno).
@@ -123,38 +135,61 @@ BOOK_PDF_PATH=data/raw/software-testing.pdf
 ### 6. Verificar la instalación
 
 ```powershell
-devbook
+devbook --version
 ```
 
 o, si el entorno no está activado:
 
 ```powershell
-python -m devbook_rag
+python -m devbook_rag --version
 ```
 
 Salida esperada:
 
 ```
-Developer Book Knowledge Assistant
-v0.1.0 - estructura inicial lista. Ingesta y chat pendientes.
+devbook 0.1.0
 ```
-
-Si ves eso, el entorno está correcto.
 
 ---
 
-## Comandos
+## Comandos CLI
 
-| Comando | Descripción | Estado |
-| :--- | :--- | :--- |
-| `devbook` | Verifica que el paquete está instalado | ✅ Disponible |
-| `python -m devbook_rag` | Igual que el anterior, sin entrypoint | ✅ Disponible |
-| `python -m scripts.ingest` | Indexa el PDF en Qdrant | 🚧 Fase 1 |
-| `chainlit run app/chat.py -w` | Levanta la interfaz de chat | 🚧 Fase 1 |
-| `pytest` | Tests unitarios e integración | ✅ Configurado |
-| `ruff check .` | Linting | ✅ Configurado |
-| `ruff format .` | Formateo | ✅ Configurado |
-| `mypy` | Chequeo de tipos | ✅ Configurado |
+| Comando | Descripción |
+| :--- | :--- |
+| `devbook --version` | Muestra la versión instalada |
+| `devbook ingest <pdf>` | Procesa e indexa un PDF en Qdrant |
+| `devbook chat "<pregunta>"` | Consulta el libro indexado y responde con citas |
+| `pytest` | Tests unitarios e integración |
+| `ruff check .` | Linting |
+| `ruff format .` | Formateo |
+| `mypy` | Chequeo de tipos |
+
+### Ejemplos de uso
+
+**Indexar un libro:**
+
+```powershell
+devbook ingest data/raw/software-testing.pdf --book-id software-testing
+```
+
+Si no pasas `--book-id`, se usa el valor de `BOOK_ID` del `.env`.  
+Si no pasas el PDF, se usa `BOOK_PDF_PATH` del `.env`.
+
+**Consultar:**
+
+```powershell
+devbook chat "¿Qué es Boundary Value Analysis?" --top-k 4 --book-id software-testing
+```
+
+Salida ejemplo:
+
+```
+--- Respuesta ---
+Boundary Value Analysis (BVA) es una técnica de diseño de pruebas...
+--- Fuentes ---
+[1] Página 42: Define Boundary Value Analysis como...
+[2] Página 45: Explica los casos extremos...
+```
 
 ### Calidad de código
 
@@ -171,35 +206,38 @@ python -m pytest              # tests (los de integración: -m integration)
 
 Definidas en `.env` (plantilla en `.env.example`).
 
-### OpenAI
+### Proveedor de IA
 
 | Variable | Default | Descripción |
 | :--- | :--- | :--- |
-| `OPENAI_API_KEY` | — | **Obligatoria.** Clave de API. |
-| `OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | Modelo de embeddings. |
-| `OPENAI_CHAT_MODEL` | `gpt-4o-mini` | Modelo generador. |
+| `LLM_PROVIDER` | `openai` | `openai` o `ollama` |
+| `OPENAI_API_KEY` | — | **Obligatoria si usas OpenAI.** Clave de API. |
+| `OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | Modelo de embeddings de OpenAI. |
+| `OPENAI_CHAT_MODEL` | `gpt-4o-mini` | Modelo generador de OpenAI. |
+| `OLLAMA_HOST` | `http://localhost:11434` | Host de Ollama (solo si `LLM_PROVIDER=ollama`). |
+| `OLLAMA_EMBEDDING_MODEL` | `nomic-embed-text` | Modelo de embeddings de Ollama. |
+| `OLLAMA_CHAT_MODEL` | `llama3.1:8b` | Modelo generador de Ollama. |
 | `LLM_TEMPERATURE` | `0.0` | Baja por determinismo (RNF04). |
 | `LLM_MAX_OUTPUT_TOKENS` | `1024` | Límite de tokens de salida. |
 
-### Qdrant
+### Vector store (Qdrant)
 
 | Variable | Default | Descripción |
 | :--- | :--- | :--- |
-| `QDRANT_MODE` | `embedded` | `embedded` (disco local) o `server` (Docker/Cloud). |
 | `QDRANT_PATH` | `data/qdrant` | Ruta de persistencia en modo embebido. |
-| `QDRANT_URL` | `http://localhost:6333` | URL del servidor (solo `server`). |
-| `QDRANT_API_KEY` | — | API key si el servidor la requiere. |
 | `QDRANT_COLLECTION` | `devbook_chunks` | Nombre de la colección. |
 
-### Ingesta
+Qdrant siempre opera en modo embebido en disco durante la Fase 1.
+
+### Ingesta de documentos
 
 | Variable | Default | Descripción |
 | :--- | :--- | :--- |
-| `BOOK_ID` | `software-testing` | Identificador del libro. |
+| `BOOK_ID` | `software-testing` | Identificador del libro (usado en los IDs de fragmentos). |
 | `BOOK_TITLE` | `Software Testing` | Título mostrado en las citas. |
-| `BOOK_PDF_PATH` | `data/raw/software-testing.pdf` | Ruta al PDF. |
+| `BOOK_PDF_PATH` | `data/raw/software-testing.pdf` | Ruta al PDF a indexar. |
 | `BOOK_EXCLUDE_PAGES` | `1-8` | Páginas a descartar: `1-8,12,20-23`. |
-| `CHUNK_SIZE_TOKENS` | `600` | Tamaño de fragmento. |
+| `CHUNK_SIZE_TOKENS` | `600` | Tamaño de fragmento en tokens. |
 | `CHUNK_OVERLAP_RATIO` | `0.1` | Solapamiento entre fragmentos (10%). |
 
 ### Recuperación y respuesta
@@ -215,7 +253,7 @@ Definidas en `.env` (plantilla en `.env.example`).
 | Variable | Default | Descripción |
 | :--- | :--- | :--- |
 | `APP_ENV` | `local` | Entorno de ejecución. |
-| `LOG_LEVEL` | `INFO` | Nivel de logging. |
+| `LOG_LEVEL` | `INFO` | Nivel de logging. Usa `DEBUG` para ver tracebacks completos en la CLI. |
 
 ---
 
@@ -223,22 +261,22 @@ Definidas en `.env` (plantilla en `.env.example`).
 
 ```
 .
-├── app/                    # Interfaz Chainlit
+├── app/                    # Interfaz Chainlit (Fase 2)
 │   └── ui/                 # Componentes: citas, formato
 ├── data/
 │   ├── raw/                # PDFs originales (ignorados por git)
-│   └── qdrant/             # Índice vectorial embebido (ignorado por git)
+│   └── qdrant/             # Índice vectorial embebido (ignorados por git)
 ├── docs/
 │   └── proyecto-constitucion.md
-├── scripts/                # CLIs: ingesta, evaluación
 ├── src/
 │   └── devbook_rag/
-│       ├── __main__.py     # Entrypoint
-│       ├── domain/         # Modelos y errores (sin dependencias externas)
-│       ├── ingestion/      # PDF → limpieza → chunking → indexado
-│       ├── retrieval/      # Búsqueda vectorial / híbrida / reranking
-│       ├── generation/     # Prompt anti-alucinación y respuesta
-│       └── vectorstore/    # Configuración de Qdrant
+│       ├── __main__.py     # Entrypoint CLI
+│       ├── adapters/       # Adaptadores de infraestructura (PyMuPDF, Qdrant, OpenAI, Ollama)
+│       ├── config/         # Configuración (Settings)
+│       ├── container.py    # Inyección de dependencias
+│       ├── domain/         # Entidades y puertos (sin dependencias externas)
+│       ├── services/       # Casos de uso (ingesta, recuperación, chat)
+│       └── ...
 ├── tests/
 │   ├── unit/
 │   └── integration/
@@ -250,25 +288,28 @@ Definidas en `.env` (plantilla en `.env.example`).
 
 ## Problemas comunes
 
-**`ERROR: No matching distribution found for onnxruntime`**
+**`ERROR: No matching distribution found for onnxruntime`**  
 PyMuPDF 2.x depende de `onnxruntime`, que aún no publica wheels para Python 3.15. El proyecto fija `pymupdf>=1.28.2,<2` justamente por esto. Si tocaste esa restricción, revíertela o usa Python 3.13/3.14.
 
-**`No suitable Python runtime found` al usar `py -3.12`**
+**`openai.OpenAIError: Missing credentials`**  
+Falta la clave de API. Completa `OPENAI_API_KEY` en `.env` si usas `LLM_PROVIDER=openai`, o cambia a `LLM_PROVIDER=ollama` si quieres usar un modelo local sin clave.
+
+**`No suitable Python runtime found` al usar `py -3.12`**  
 El launcher de Windows solo registra las instalaciones que se instalaron con él. Usa `python` (el del PATH) o la ruta absoluta a `python.exe`.
 
-**PowerShell: `... no se puede cargar porque la ejecución de scripts está deshabilitada`**
+**PowerShell: `... no se puede cargar porque la ejecución de scripts está deshabilitada`**  
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 ```
 
-**`ImportError: cannot import name 'LogExporter' from 'opentelemetry.sdk._logs.export'`**
+**`ImportError: cannot import name 'LogExporter' from 'opentelemetry.sdk._logs.export'`**  
 Conflicto entre `chainlit → literalai → traceloop-sdk` y `opentelemetry-sdk 1.46+`, que eliminó ese alias. El proyecto fija `opentelemetry-sdk>=1.38,<1.46` para evitarlo. Si actualizas dependencias a mano, mantén ese techo.
 
-**`portalocker` / "resource temporarily unavailable" al indexar**
+**`portalocker` / "resource temporarily unavailable" al indexar**  
 Qdrant en modo embebido **bloquea `data/qdrant` mientras un proceso lo tiene abierto**. Cierra la app de chat antes de lanzar la ingesta (y viceversa). En Fase 2, con Qdrant en Docker, esto desaparece.
 
-**La ingesta tarda mucho**
-La primera ejecución genera embeddings de todo el libro (llamadas a la API de OpenAI). Las siguientes arrancan desde el índice ya persistido: no se reindexa.
+**La ingesta tarda mucho**  
+La primera ejecución genera embeddings de todo el libro (llamadas a la API de OpenAI o a Ollama local). Las siguientes arrancan desde el índice ya persistido: no se reindexa.
 
 ---
 
