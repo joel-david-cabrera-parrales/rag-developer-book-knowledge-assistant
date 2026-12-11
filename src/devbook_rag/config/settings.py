@@ -18,9 +18,17 @@ class Settings(BaseSettings):
         "extra": "ignore",
     }
 
+    # Proveedor de IA
+    llm_provider: str = "openai"  # "openai" u "ollama"
+    ollama_host: str = "http://localhost:11434"
+
     # Modelos OpenAI
     openai_embedding_model: str = "text-embedding-3-small"
     openai_chat_model: str = "gpt-4o-mini"
+
+    # Modelos Ollama
+    ollama_embedding_model: str = "nomic-embed-text"
+    ollama_chat_model: str = "llama3.1:8b"
 
     # Ingesta
     chunk_size_tokens: int = 600
