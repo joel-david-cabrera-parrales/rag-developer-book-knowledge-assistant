@@ -1,12 +1,13 @@
 """Punto de entrada del proyecto Developer Book Knowledge Assistant.
 
-Interfaz de línea de comandos para ingesta y consulta sobre el libro indexado.
+Interfaz de línea de comandos para ingesta, consulta y gestión del proyecto.
 """
 
 from __future__ import annotations
 
 import argparse
 import logging
+import shutil
 import sys
 from pathlib import Path
 
@@ -76,6 +77,30 @@ def _cmd_chat(args: argparse.Namespace, container: Container) -> int:
         return 1
 
 
+def _cmd_reset(args: argparse.Namespace, container: Container) -> int:
+    """Elimina el índice vectorial embebido de Qdrant."""
+    qdrant_path = Path(container.settings.qdrant_path)
+
+    if not qdrant_path.exists():
+        print(f"[INFO] No hay índice vectorial en: {qdrant_path}")
+        return 0
+
+    if not args.force:
+        print(f"⚠️  Esto eliminará todo el índice vectorial en: {qdrant_path}")
+        confirm = input("¿Estás seguro? [y/N]: ").strip().lower()
+        if confirm not in ("y", "yes", "s", "si"):
+            print("Operación cancelada.")
+            return 0
+
+    try:
+        shutil.rmtree(qdrant_path)
+        print(f"✅ Índice vectorial eliminado: {qdrant_path}")
+        return 0
+    except Exception as exc:
+        print(f"Error al eliminar el índice vectorial: {exc}")
+        return 1
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="devbook",
@@ -119,6 +144,20 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Restringir la búsqueda a un libro en particular (opcional).",
     )
     p_chat.set_defaults(func=_cmd_chat)
+
+    # Subcomando: reset
+    p_reset = sub.add_parser(
+        "reset",
+        aliases=["clear"],
+        help="Elimina el índice vectorial embebido de Qdrant.",
+    )
+    p_reset.add_argument(
+        "--force",
+        "-f",
+        action="store_true",
+        help="Elimina sin pedir confirmación.",
+    )
+    p_reset.set_defaults(func=_cmd_reset)
 
     return parser
 

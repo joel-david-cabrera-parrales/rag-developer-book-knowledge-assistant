@@ -165,6 +165,7 @@ devbook 0.1.0
 | `devbook --version` | Muestra la versión instalada |
 | `devbook ingest <pdf>` | Procesa e indexa un PDF en Qdrant |
 | `devbook chat "<pregunta>"` | Consulta el libro indexado y responde con citas |
+| `devbook reset [--force]` | Elimina el índice vectorial embebido de Qdrant |
 | `pytest` | Tests unitarios e integración |
 | `ruff check .` | Linting |
 | `ruff format .` | Formateo |
