@@ -1,0 +1,63 @@
+"""Adapter de embeddings basado en OpenAI.
+
+Implementa :class:`devbook_rag.domain.ports.embeddings.EmbeddingPort`.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+from openai import APIError as OpenAIAPIError
+from openai import OpenAI
+
+from devbook_rag.domain.ports import EmbeddingError
+
+
+class OpenAIEmbeddingAdapter:
+    """Genera embeddings usando el modelo text-embedding-3-small de OpenAI."""
+
+    def __init__(
+        self,
+        model: str = "text-embedding-3-small",
+        client: OpenAI | None = None,
+    ) -> None:
+        self._model = model
+        self._client = client or OpenAI()
+
+    @property
+    def dimensions(self) -> int:
+        """Dimensión de los vectores generados por el modelo."""
+        if self._model == "text-embedding-3-small":
+            return 1536
+        if self._model == "text-embedding-3-large":
+            return 3072
+        if self._model == "text-embedding-ada-002":
+            return 1536
+        return 1536
+
+    def embed_documents(
+        self,
+        texts: Sequence[str],
+    ) -> Sequence[tuple[float, ...]]:
+        """Genera embeddings para un lote de fragmentos."""
+        try:
+            response = self._client.embeddings.create(
+                model=self._model,
+                input=list(texts),
+            )
+            return tuple(tuple(item.embedding) for item in response.data)
+        except OpenAIAPIError as exc:
+            raise EmbeddingError(f"Error de la API de OpenAI al generar embeddings: {exc}") from exc
+
+    def embed_query(self, text: str) -> tuple[float, ...]:
+        """Genera el embedding de una consulta del usuario."""
+        try:
+            response = self._client.embeddings.create(
+                model=self._model,
+                input=[text],
+            )
+            return tuple(response.data[0].embedding)
+        except OpenAIAPIError as exc:
+            raise EmbeddingError(
+                f"Error de la API de OpenAI al generar embedding de consulta: {exc}"
+            ) from exc
