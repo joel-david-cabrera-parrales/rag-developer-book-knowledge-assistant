@@ -14,14 +14,14 @@ class TestOpenAIAdapter:
     """Pruebas para OpenAIAdapter."""
 
     @patch("devbook_rag.adapters.llm.openai_llm_adapter.OpenAI")
-    def test_generate_returns_llm_answer(self, mock_openai: MagicMock) -> None:
+    def test_generate_returns_llm_answer(self, mock_openai: MagicMock, settings) -> None:
         mock_client = MagicMock()
         mock_choice = MagicMock()
         mock_choice.message.content = "respuesta generada"
         mock_client.chat.completions.create.return_value.choices = [mock_choice]
         mock_openai.return_value = mock_client
 
-        adapter = OpenAIAdapter(model="gpt-4o-mini")
+        adapter = OpenAIAdapter(settings=settings, model="gpt-4o-mini")
 
         messages = [
             LLMMessage(role="system", content="instrucciones"),
@@ -34,7 +34,7 @@ class TestOpenAIAdapter:
         assert answer.citations == ()
 
     @patch("devbook_rag.adapters.llm.openai_llm_adapter.OpenAI")
-    def test_stream_yields_fragments(self, mock_openai: MagicMock) -> None:
+    def test_stream_yields_fragments(self, mock_openai: MagicMock, settings) -> None:
         mock_client = MagicMock()
 
         def fake_stream(**kwargs) -> Iterator[MagicMock]:
@@ -48,7 +48,7 @@ class TestOpenAIAdapter:
         mock_client.chat.completions.create.side_effect = fake_stream
         mock_openai.return_value = mock_client
 
-        adapter = OpenAIAdapter(model="gpt-4o-mini")
+        adapter = OpenAIAdapter(settings=settings, model="gpt-4o-mini")
 
         messages = [
             LLMMessage(role="system", content="instrucciones"),
@@ -60,7 +60,7 @@ class TestOpenAIAdapter:
         assert fragments == ["fragmento ", "de texto"]
 
     @patch("devbook_rag.adapters.llm.openai_llm_adapter.OpenAI")
-    def test_generate_raises_on_api_error(self, mock_openai: MagicMock) -> None:
+    def test_generate_raises_on_api_error(self, mock_openai: MagicMock, settings) -> None:
         from openai import APIError
 
         mock_client = MagicMock()
@@ -69,7 +69,7 @@ class TestOpenAIAdapter:
         )
         mock_openai.return_value = mock_client
 
-        adapter = OpenAIAdapter(model="gpt-4o-mini")
+        adapter = OpenAIAdapter(settings=settings, model="gpt-4o-mini")
 
         messages = [
             LLMMessage(role="system", content="instrucciones"),
@@ -80,7 +80,7 @@ class TestOpenAIAdapter:
             adapter.generate(messages, temperature=0.1)
 
     @patch("devbook_rag.adapters.llm.openai_llm_adapter.OpenAI")
-    def test_stream_raises_on_api_error(self, mock_openai: MagicMock) -> None:
+    def test_stream_raises_on_api_error(self, mock_openai: MagicMock, settings) -> None:
         from openai import APIError
 
         mock_client = MagicMock()
@@ -89,7 +89,7 @@ class TestOpenAIAdapter:
         )
         mock_openai.return_value = mock_client
 
-        adapter = OpenAIAdapter(model="gpt-4o-mini")
+        adapter = OpenAIAdapter(settings=settings, model="gpt-4o-mini")
 
         messages = [
             LLMMessage(role="system", content="instrucciones"),
@@ -100,14 +100,14 @@ class TestOpenAIAdapter:
             list(adapter.stream(messages, temperature=0.1))
 
     @patch("devbook_rag.adapters.llm.openai_llm_adapter.OpenAI")
-    def test_generate_passes_max_tokens(self, mock_openai: MagicMock) -> None:
+    def test_generate_passes_max_tokens(self, mock_openai: MagicMock, settings) -> None:
         mock_client = MagicMock()
         mock_choice = MagicMock()
         mock_choice.message.content = "respuesta"
         mock_client.chat.completions.create.return_value.choices = [mock_choice]
         mock_openai.return_value = mock_client
 
-        adapter = OpenAIAdapter(model="gpt-4o-mini", max_output_tokens=256)
+        adapter = OpenAIAdapter(settings=settings, model="gpt-4o-mini", max_output_tokens=256)
 
         messages = [LLMMessage(role="user", content="pregunta")]
         adapter.generate(messages, temperature=0.1)

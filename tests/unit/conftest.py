@@ -1,15 +1,21 @@
-"""Fakes y fixtures compartidos para pruebas de adapters."""
+"""Fixtures compartidos para pruebas de unitarios."""
 
 from __future__ import annotations
 
 import pytest
 
+from devbook_rag.config.settings import Settings
 from devbook_rag.domain.entities import (
     DocumentChunk,
     EmbeddedChunk,
-    LLMMessage,
     PdfPage,
 )
+
+
+@pytest.fixture
+def settings() -> Settings:
+    """Settings sin leer .env, para tests unitarios aislados."""
+    return Settings.model_construct()
 
 
 @pytest.fixture
@@ -34,12 +40,4 @@ def sample_embedded_chunks(sample_chunks: list[DocumentChunk]) -> list[EmbeddedC
     return [
         EmbeddedChunk(chunk=sample_chunks[0], vector=(0.1, 0.2, 0.3)),
         EmbeddedChunk(chunk=sample_chunks[1], vector=(0.4, 0.5, 0.6)),
-    ]
-
-
-@pytest.fixture
-def sample_messages() -> list[LLMMessage]:
-    return [
-        LLMMessage(role="system", content="instrucciones"),
-        LLMMessage(role="user", content="pregunta"),
     ]

@@ -1,0 +1,44 @@
+"""Configuración de la aplicación cargada desde variables de entorno."""
+
+from __future__ import annotations
+
+from pydantic_settings import BaseSettings
+
+
+class Settings(BaseSettings):
+    """Parámetros configurables vía variables de entorno (.env).
+
+    Los valores por defecto coinciden con los documentados en
+    ``.env.example`` y ``README.md``.
+    """
+
+    model_config = {
+        "env_file": ".env",
+        "env_file_encoding": "utf-8",
+        "extra": "ignore",
+    }
+
+    # Modelos OpenAI
+    openai_embedding_model: str = "text-embedding-3-small"
+    openai_chat_model: str = "gpt-4o-mini"
+
+    # Ingesta
+    chunk_size_tokens: int = 600
+    chunk_overlap_ratio: float = 0.10
+    book_exclude_pages: str = ""  # "1-8,12" o vacío
+
+    # Recuperación
+    retrieval_top_k: int = 4
+    min_relevance_score: float = 0.35
+
+    # Generación
+    llm_temperature: float = 0.0
+    llm_max_output_tokens: int = 1024
+    book_id: str | None = None
+
+    # Vector store
+    qdrant_collection: str = "devbook_chunks"
+    qdrant_path: str = "data/qdrant"
+
+    # Respuesta
+    abstention_message: str = "Esta información no se encuentra en el libro proporcionado"

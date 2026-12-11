@@ -6,21 +6,19 @@ Implementa :class:`devbook_rag.domain.ports.vector_store.VectorStorePort`.
 from __future__ import annotations
 
 import contextlib
-import os
 import uuid
 from collections.abc import Sequence
 
 from qdrant_client import QdrantClient
 from qdrant_client.http import models as qdrant_models
 
+from devbook_rag.config.settings import Settings
 from devbook_rag.domain.entities import (
     DocumentChunk,
     EmbeddedChunk,
     RetrievedChunk,
 )
 from devbook_rag.domain.ports import VectorStoreError
-
-DEFAULT_COLLECTION = os.environ.get("QDRANT_COLLECTION", "devbook_chunks")
 
 
 def _chunk_id_to_uuid(chunk_id: str) -> str:
@@ -34,9 +32,15 @@ class QdrantAdapter:
     Soporta uso como contexto para cerrar la conexión al salir del bloque.
     """
 
-    def __init__(self, path: str | None = None, collection: str | None = None) -> None:
-        self._path = path or os.environ.get("QDRANT_PATH", "./qdrant_data")
-        self._collection = collection or DEFAULT_COLLECTION
+    def __init__(
+        self,
+        settings: Settings,
+        path: str | None = None,
+        collection: str | None = None,
+    ) -> None:
+        self._settings = settings
+        self._path = path or settings.qdrant_path
+        self._collection = collection or settings.qdrant_collection
         self._client = QdrantClient(path=self._path)
 
     def __enter__(self) -> QdrantAdapter:

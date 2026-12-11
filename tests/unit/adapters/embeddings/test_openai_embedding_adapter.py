@@ -14,13 +14,13 @@ class TestOpenAIEmbeddingAdapter:
     """Pruebas para OpenAIEmbeddingAdapter."""
 
     @patch("devbook_rag.adapters.embeddings.openai_embedding_adapter.OpenAI")
-    def test_dimensions_property(self, mock_openai: MagicMock) -> None:
-        adapter = OpenAIEmbeddingAdapter(model="text-embedding-3-small")
+    def test_dimensions_property(self, mock_openai: MagicMock, settings) -> None:
+        adapter = OpenAIEmbeddingAdapter(settings=settings, model="text-embedding-3-small")
 
         assert adapter.dimensions == 1536
 
     @patch("devbook_rag.adapters.embeddings.openai_embedding_adapter.OpenAI")
-    def test_embed_documents_returns_vectors(self, mock_openai: MagicMock) -> None:
+    def test_embed_documents_returns_vectors(self, mock_openai: MagicMock, settings) -> None:
         mock_client = MagicMock()
         mock_client.embeddings.create.return_value.data = [
             MagicMock(embedding=[0.1, 0.2, 0.3]),
@@ -28,7 +28,7 @@ class TestOpenAIEmbeddingAdapter:
         ]
         mock_openai.return_value = mock_client
 
-        adapter = OpenAIEmbeddingAdapter(model="text-embedding-3-small")
+        adapter = OpenAIEmbeddingAdapter(settings=settings, model="text-embedding-3-small")
 
         vectors = adapter.embed_documents(["texto uno", "texto dos"])
 
@@ -37,21 +37,21 @@ class TestOpenAIEmbeddingAdapter:
         assert vectors[1] == (0.4, 0.5, 0.6)
 
     @patch("devbook_rag.adapters.embeddings.openai_embedding_adapter.OpenAI")
-    def test_embed_query_returns_vector(self, mock_openai: MagicMock) -> None:
+    def test_embed_query_returns_vector(self, mock_openai: MagicMock, settings) -> None:
         mock_client = MagicMock()
         mock_client.embeddings.create.return_value.data = [
             MagicMock(embedding=[0.1, 0.2, 0.3]),
         ]
         mock_openai.return_value = mock_client
 
-        adapter = OpenAIEmbeddingAdapter(model="text-embedding-3-small")
+        adapter = OpenAIEmbeddingAdapter(settings=settings, model="text-embedding-3-small")
 
         vector = adapter.embed_query("consulta del usuario")
 
         assert vector == (0.1, 0.2, 0.3)
 
     @patch("devbook_rag.adapters.embeddings.openai_embedding_adapter.OpenAI")
-    def test_embed_documents_raises_on_api_error(self, mock_openai: MagicMock) -> None:
+    def test_embed_documents_raises_on_api_error(self, mock_openai: MagicMock, settings) -> None:
         from openai import APIError
 
         mock_client = MagicMock()
@@ -60,13 +60,13 @@ class TestOpenAIEmbeddingAdapter:
         )
         mock_openai.return_value = mock_client
 
-        adapter = OpenAIEmbeddingAdapter(model="text-embedding-3-small")
+        adapter = OpenAIEmbeddingAdapter(settings=settings, model="text-embedding-3-small")
 
         with pytest.raises(EmbeddingError):
             adapter.embed_documents(["texto"])
 
     @patch("devbook_rag.adapters.embeddings.openai_embedding_adapter.OpenAI")
-    def test_embed_query_raises_on_api_error(self, mock_openai: MagicMock) -> None:
+    def test_embed_query_raises_on_api_error(self, mock_openai: MagicMock, settings) -> None:
         from openai import APIError
 
         mock_client = MagicMock()
@@ -75,7 +75,7 @@ class TestOpenAIEmbeddingAdapter:
         )
         mock_openai.return_value = mock_client
 
-        adapter = OpenAIEmbeddingAdapter(model="text-embedding-3-small")
+        adapter = OpenAIEmbeddingAdapter(settings=settings, model="text-embedding-3-small")
 
         with pytest.raises(EmbeddingError):
             adapter.embed_query("consulta")

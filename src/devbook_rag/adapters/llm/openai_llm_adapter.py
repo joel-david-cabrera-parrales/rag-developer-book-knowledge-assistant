@@ -5,30 +5,30 @@ Implementa :class:`devbook_rag.domain.ports.llm.LLMPort`.
 
 from __future__ import annotations
 
-import os
 from collections.abc import Iterator, Sequence
 from typing import Any
 
 from openai import APIError as OpenAIAPIError
 from openai import OpenAI
 
+from devbook_rag.config.settings import Settings
 from devbook_rag.domain.entities import LLMAnswer, LLMMessage
 from devbook_rag.domain.ports import LLMError
 
-DEFAULT_MAX_OUTPUT_TOKENS = int(os.environ.get("LLM_MAX_OUTPUT_TOKENS", "1024"))
-
 
 class OpenAIAdapter:
-    """Genera respuestas usando gpt-4o-mini de OpenAI con temperatura baja."""
+    """Genera respuestas usando el modelo configurado en Settings de OpenAI."""
 
     def __init__(
         self,
-        model: str = "gpt-4o-mini",
+        settings: Settings,
+        model: str | None = None,
         client: OpenAI | None = None,
         max_output_tokens: int | None = None,
     ) -> None:
-        self._model = model
-        self._max_output_tokens = max_output_tokens or DEFAULT_MAX_OUTPUT_TOKENS
+        self._settings = settings
+        self._model = model or settings.openai_chat_model
+        self._max_output_tokens = max_output_tokens or settings.llm_max_output_tokens
         self._client = client or OpenAI()
 
     def generate(

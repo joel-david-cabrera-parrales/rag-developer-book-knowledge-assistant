@@ -10,18 +10,21 @@ from collections.abc import Sequence
 from openai import APIError as OpenAIAPIError
 from openai import OpenAI
 
+from devbook_rag.config.settings import Settings
 from devbook_rag.domain.ports import EmbeddingError
 
 
 class OpenAIEmbeddingAdapter:
-    """Genera embeddings usando el modelo text-embedding-3-small de OpenAI."""
+    """Genera embeddings usando el modelo configurado en Settings de OpenAI."""
 
     def __init__(
         self,
-        model: str = "text-embedding-3-small",
+        settings: Settings,
+        model: str | None = None,
         client: OpenAI | None = None,
     ) -> None:
-        self._model = model
+        self._settings = settings
+        self._model = model or settings.openai_embedding_model
         self._client = client or OpenAI()
 
     @property

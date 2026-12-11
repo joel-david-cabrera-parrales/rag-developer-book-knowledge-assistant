@@ -1,0 +1,160 @@
+"""Servicio de chat RAG con control estricto de alucinación.
+
+Orquesta el flujo: recuperar contexto → construir prompt estricto → generar
+respuesta con citas obligatorias. Depende únicamente de los puertos del
+dominio.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator, Sequence
+
+from devbook_rag.config.settings import Settings
+from devbook_rag.domain.entities import Citation, LLMAnswer, LLMMessage, RetrievedChunk
+from devbook_rag.domain.ports import LLMPort
+from devbook_rag.services.retrieval_service import RetrievalService
+
+SYSTEM_PROMPT = """Eres un asistente técnico especializado en literatura de programación.
+Responde ÚNICAMENTE utilizando el contexto proporcionado a continuación.
+No inventes información, no asumas conocimientos externos y no afirmes nada
+que no esté respaldado por el texto del libro.
+
+Instrucciones estrictas:
+1. Si la respuesta no se encuentra en el contexto, responde exactamente:
+   "{abstention_message}"
+2. Cada afirmación debe ir acompañada de la página del libro donde aparece.
+3. Usa Markdown para formatear (negritas, listas, bloques de código).
+4. No mezcles versiones de librerías ni inventes sintaxis.
+5. Sé conciso y directo.
+
+Contexto del libro:
+{context}
+"""
+
+
+class ChatService:
+    """Genera respuestas a partir del contexto recuperado del libro.
+
+    Responsabilidades (RF06, RF07, RF08, RF09):
+    - Responder únicamente con base en el contexto recuperado.
+    - Abstenerse explícitamente si la información no está en el libro.
+    - Incluir citas con número de página obligatorias.
+    - Soportar Markdown estructurado en la salida.
+    - Soportar streaming de respuesta (RF09).
+    """
+
+    def __init__(
+        self,
+        retrieval_service: RetrievalService,
+        llm: LLMPort,
+        settings: Settings,
+    ) -> None:
+        self._retrieval = retrieval_service
+        self._llm = llm
+        self._settings = settings
+
+    def _abstention_message(self) -> str:
+        return self._settings.abstention_message
+
+    def answer(
+        self,
+        question: str,
+        *,
+        top_k: int | None = None,
+        book_id: str | None = None,
+    ) -> LLMAnswer:
+        """Responde una pregunta usando el contexto del libro.
+
+        Args:
+            question: Pregunta del usuario.
+            top_k: Número de fragmentos a recuperar.
+            book_id: Si se indica, restringe la búsqueda a ese libro.
+
+        Returns:
+            Respuesta generada con citas obligatorias.
+        """
+        retrieved = self._retrieval.search(
+            question,
+            top_k=top_k,
+            book_id=book_id,
+        )
+
+        if not retrieved:
+            return LLMAnswer(text=self._abstention_message(), citations=())
+
+        # Umbral de relevancia: si el mejor score está por debajo, abstenerse
+        # sin llamar al modelo (protege contra alucinaciones y ahorra tokens).
+        if self._retrieval.best_score(retrieved) < self._settings.min_relevance_score:
+            return LLMAnswer(text=self._abstention_message(), citations=())
+
+        context = self._build_context(retrieved)
+        messages = self._build_messages(question, context)
+
+        answer = self._llm.generate(messages, temperature=self._settings.llm_temperature)
+
+        # Si el modelo respondió absteniendo, no incluir citas
+        if answer.text.strip() == self._abstention_message():
+            return LLMAnswer(text=answer.text, citations=())
+
+        # Enriquecer con citas obligatorias basadas en el contexto recuperado
+        citations = tuple(
+            Citation(page_number=r.chunk.page_number, text=r.chunk.text) for r in retrieved
+        )
+
+        return LLMAnswer(text=answer.text, citations=citations)
+
+    def stream(
+        self,
+        question: str,
+        *,
+        top_k: int | None = None,
+        book_id: str | None = None,
+    ) -> Iterator[str]:
+        """Genera una respuesta por fragmentos (streaming), RF09."""
+        retrieved = self._retrieval.search(
+            question,
+            top_k=top_k,
+            book_id=book_id,
+        )
+
+        if not retrieved:
+            yield self._abstention_message()
+            return
+
+        if self._retrieval.best_score(retrieved) < self._settings.min_relevance_score:
+            yield self._abstention_message()
+            return
+
+        context = self._build_context(retrieved)
+        messages = self._build_messages(question, context)
+
+        yield from self._llm.stream(messages, temperature=self._settings.llm_temperature)
+
+    def _build_context(self, retrieved: Sequence[RetrievedChunk]) -> str:
+        """Construye el bloque de contexto a partir de los fragmentos."""
+        blocks = []
+        for i, r in enumerate(retrieved, start=1):
+            blocks.append(f"[Fragmento {i} - Página {r.chunk.page_number}]\n{r.chunk.text}")
+        return "\n\n---\n\n".join(blocks)
+
+    def _build_messages(
+        self,
+        question: str,
+        context: str,
+    ) -> list[LLMMessage]:
+        """Construye los mensajes para el LLM con prompt estricto.
+
+        El contexto va solo en el system prompt para evitar duplicarlo
+        en el mensaje de usuario y ahorrar tokens (RNF02).
+        """
+        system_prompt = SYSTEM_PROMPT.format(
+            abstention_message=self._abstention_message(), context=context
+        )
+        user_prompt = f"""Pregunta del usuario: {question}
+
+Responde basándote únicamente en el contexto anterior y cita las páginas
+correspondientes."""
+        return [
+            LLMMessage(role="system", content=system_prompt),
+            LLMMessage(role="user", content=user_prompt),
+        ]
