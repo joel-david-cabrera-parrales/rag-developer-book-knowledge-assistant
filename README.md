@@ -18,8 +18,14 @@ Responde preguntas usando exclusivamente el contenido de libros técnicos en PDF
 | Fase | Alcance | Estado |
 | :--- | :--- | :--- |
 | **Scaffold** | Estructura, dependencias, configuración `.env`, entrypoint | ✅ Completado |
-| **Fase 1 (MVP)** | Ingesta CLI · recuperación densa · prompt anti-alucinación · chat CLI | 🚧 En desarrollo |
+| **Fase 1 (MVP)** | Ingesta CLI · recuperación densa · prompt anti-alucinación · chat CLI | ✅ Completado |
 | **Fase 2** | Multi-libro · búsqueda híbrida · reranking · Qdrant en Docker · UI Chainlit | ⏳ Pendiente |
+
+---
+
+## Estado del MVP
+
+El MVP está completo: el sistema indexa libros en PDF, responde preguntas con trazabilidad a páginas y se abstiene cuando la información no está en el libro.
 
 ---
 

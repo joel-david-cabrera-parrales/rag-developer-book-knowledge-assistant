@@ -38,6 +38,7 @@ class OllamaEmbeddingAdapter:
         """
         known: dict[str, int] = {
             "nomic-embed-text": 768,
+            "nomic-embed-text:v1.5": 768,
             "mxbai-embed-large": 1024,
             "all-minilm": 384,
         }
