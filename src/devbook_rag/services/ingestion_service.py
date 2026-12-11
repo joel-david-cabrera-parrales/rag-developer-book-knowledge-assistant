@@ -7,7 +7,7 @@ adapters concretos.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import tiktoken
@@ -58,6 +58,7 @@ class IngestionService:
         *,
         book_id: str | None = None,
         exclude_pages: Sequence[int] | None = None,
+        callback: Callable[[int, int], None] | None = None,
     ) -> int:
         """Procesa un PDF y lo indexa.
 
@@ -66,6 +67,8 @@ class IngestionService:
             book_id: Identificador opcional del libro (Fase 2 multi-libro).
                 Si no se pasa, se usa ``settings.book_id``.
             exclude_pages: Números de página a descartar (RF02).
+            callback: Función llamada con (actual, total) por cada página
+                procesada. Útil para mostrar progreso por consola.
 
         Returns:
             Número de fragmentos indexados.
@@ -91,19 +94,25 @@ class IngestionService:
                 else:
                     exclude_set.add(int(token))
 
+        # Filtrar páginas válidas para saber el total antes de procesar
+        valid_pages = [
+            page
+            for page in pages
+            if page.number not in exclude_set and page.text and page.text.strip()
+        ]
+        total_pages = len(valid_pages)
+
         self._vector_store.ensure_collection(
             dimensions=self._embedding.dimensions,
             distance="cosine",
         )
 
         chunks: list[DocumentChunk] = []
-        for page in pages:
-            if page.number in exclude_set:
-                continue
-            if not page.text or not page.text.strip():
-                continue
+        for current, page in enumerate(valid_pages, start=1):
             page_chunks = self._chunk_page(page.text, page.number, book_id)
             chunks.extend(page_chunks)
+            if callback is not None:
+                callback(current, total_pages)
 
         if not chunks:
             return 0

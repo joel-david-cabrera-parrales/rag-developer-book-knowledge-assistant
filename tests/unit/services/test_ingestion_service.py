@@ -263,3 +263,84 @@ class TestIngestionService:
         except EmbeddingError:
             return
         raise AssertionError("Se esperaba EmbeddingError por desajuste de vectores")
+
+    def test_ingest_calls_callback_with_progress(self, settings) -> None:
+        """El callback debe recibir (actual, total) para cada página procesada."""
+        pages = [
+            PdfPage(number=1, text="pagina uno"),
+            PdfPage(number=2, text="pagina dos"),
+            PdfPage(number=3, text="pagina tres"),
+        ]
+        parser = FakePDFParser(pages)
+        embedding = FakeEmbedding(dimensions=3)
+        store = FakeVectorStore()
+
+        service = IngestionService(
+            pdf_parser=parser,
+            embedding=embedding,
+            vector_store=store,
+            settings=settings,
+        )
+
+        calls: list[tuple[int, int]] = []
+
+        def callback(actual: int, total: int) -> None:
+            calls.append((actual, total))
+
+        service.ingest(Path("libro.pdf"), book_id="libro-test", callback=callback)
+
+        assert len(calls) == 3
+        assert calls[0] == (1, 3)
+        assert calls[1] == (2, 3)
+        assert calls[2] == (3, 3)
+
+    def test_ingest_without_callback_works(self, settings) -> None:
+        """IngestionService debe funcionar sin callback (compatibilidad)."""
+        pages = [
+            PdfPage(number=1, text="contenido real"),
+        ]
+        parser = FakePDFParser(pages)
+        embedding = FakeEmbedding(dimensions=3)
+        store = FakeVectorStore()
+
+        service = IngestionService(
+            pdf_parser=parser,
+            embedding=embedding,
+            vector_store=store,
+            settings=settings,
+        )
+
+        count = service.ingest(Path("libro.pdf"), book_id="libro-test")
+
+        assert count > 0
+        assert len(store.stored) == count
+
+    def test_ingest_callback_skips_empty_pages(self, settings) -> None:
+        """El callback debe contar solo páginas procesadas (no vacías)."""
+        pages = [
+            PdfPage(number=1, text="contenido real"),
+            PdfPage(number=2, text=""),  # vacía
+            PdfPage(number=3, text="contenido tres"),
+        ]
+        parser = FakePDFParser(pages)
+        embedding = FakeEmbedding(dimensions=3)
+        store = FakeVectorStore()
+
+        service = IngestionService(
+            pdf_parser=parser,
+            embedding=embedding,
+            vector_store=store,
+            settings=settings,
+        )
+
+        calls: list[tuple[int, int]] = []
+
+        def callback(actual: int, total: int) -> None:
+            calls.append((actual, total))
+
+        service.ingest(Path("libro.pdf"), book_id="libro-test", callback=callback)
+
+        # Solo 2 páginas tienen contenido (1 y 3), la 2 está vacía
+        assert len(calls) == 2
+        assert calls[0] == (1, 2)
+        assert calls[1] == (2, 2)

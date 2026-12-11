@@ -26,7 +26,12 @@ def _cmd_ingest(args: argparse.Namespace, container: Container) -> int:
 
     try:
         service = container.ingestion_service()
-        count = service.ingest(pdf_path, book_id=args.book_id)
+
+        def _progreso(actual: int, total: int) -> None:
+            print(f"\r[{actual}/{total}] Procesando página...", end="", flush=True)
+
+        count = service.ingest(pdf_path, book_id=args.book_id, callback=_progreso)
+        print()  # Nueva línea después del progreso
         if count == 0:
             print("Advertencia: no se indexó ningún fragmento.")
             return 1

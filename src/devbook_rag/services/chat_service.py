@@ -25,7 +25,7 @@ Instrucciones estrictas:
 2. Cada afirmación debe ir acompañada de la página del libro donde aparece.
 3. Usa Markdown para formatear (negritas, listas, bloques de código).
 4. No mezcles versiones de librerías ni inventes sintaxis.
-5. Sé conciso y directo.
+5. Responde de manera detallada y exhaustiva, explica con ejemplos, desarrolla cada punto a fondo.
 
 Contexto del libro:
 {context}
