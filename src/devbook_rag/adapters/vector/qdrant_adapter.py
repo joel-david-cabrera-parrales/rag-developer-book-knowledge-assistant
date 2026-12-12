@@ -63,6 +63,8 @@ class QdrantAdapter:
         """Crea la colección si no existe, verificando la dimensión."""
         try:
             exists = self._client.collection_exists(collection_name=self._collection)
+        except AttributeError:
+            raise
         except Exception as exc:
             raise VectorStoreError("No se pudo consultar colecciones de Qdrant") from exc
 
@@ -75,6 +77,8 @@ class QdrantAdapter:
                         distance=qdrant_models.Distance[distance.upper()],
                     ),
                 )
+            except AttributeError:
+                raise
             except Exception as exc:
                 raise VectorStoreError(
                     f"No se pudo crear la colección '{self._collection}'"
@@ -103,6 +107,8 @@ class QdrantAdapter:
                 collection_name=self._collection,
                 points=points,
             )
+        except AttributeError:
+            raise
         except Exception as exc:
             raise VectorStoreError("No se pudieron insertar los fragmentos") from exc
 
@@ -164,5 +170,7 @@ class QdrantAdapter:
                 exact=True,
             )
             return int(info.count)
+        except AttributeError:
+            raise
         except Exception as exc:
             raise VectorStoreError("No se pudo contar los fragmentos") from exc

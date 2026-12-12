@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings
 
 
@@ -26,6 +27,18 @@ class Settings(BaseSettings):
 
     # OpenAI
     openai_api_key: str | None = None
+
+    @field_validator("openai_api_key")
+    @classmethod
+    def _validate_openai_api_key(cls, value: str | None, info) -> str | None:
+        """Valida que la clave de OpenAI exista si el proveedor es OpenAI."""
+        if info.data.get("llm_provider") == "openai" and not value:
+            raise ValueError(
+                "OPENAI_API_KEY es obligatoria cuando LLM_PROVIDER=openai. "
+                "Configúrala en .env o cambia a LLM_PROVIDER=ollama."
+            )
+        return value
+
     openai_embedding_model: str = "text-embedding-3-small"
     openai_chat_model: str = "gpt-4o-mini"
 

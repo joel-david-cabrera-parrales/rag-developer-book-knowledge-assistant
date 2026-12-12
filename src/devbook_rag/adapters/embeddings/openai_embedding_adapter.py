@@ -30,13 +30,17 @@ class OpenAIEmbeddingAdapter:
     @property
     def dimensions(self) -> int:
         """Dimensión de los vectores generados por el modelo."""
-        if self._model == "text-embedding-3-small":
-            return 1536
-        if self._model == "text-embedding-3-large":
-            return 3072
-        if self._model == "text-embedding-ada-002":
-            return 1536
-        return 1536
+        known: dict[str, int] = {
+            "text-embedding-3-small": 1536,
+            "text-embedding-3-large": 3072,
+            "text-embedding-ada-002": 1536,
+        }
+        if self._model in known:
+            return known[self._model]
+        raise EmbeddingError(
+            f"Dimensión desconocida para el modelo de embeddings '{self._model}'. "
+            "Añádalo a la tabla de dimensiones conocidas."
+        )
 
     def embed_documents(
         self,

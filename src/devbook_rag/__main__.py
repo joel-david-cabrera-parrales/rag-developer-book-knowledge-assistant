@@ -163,17 +163,22 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> None:
+    try:
+        settings = Settings()
+    except ValueError as exc:
+        print(f"Error de configuración: {exc}")
+        sys.exit(1)
+
     logging.basicConfig(
         level=getattr(
             logging,
-            Settings().log_level.upper(),
+            settings.log_level.upper(),
             logging.INFO,
         )
     )
     parser = _build_parser()
     args = parser.parse_args()
 
-    settings = Settings()
     container = Container(settings=settings)
 
     try:

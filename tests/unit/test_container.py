@@ -1,5 +1,6 @@
 """Pruebas unitarias para el container de inyección de dependencias."""
 
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from devbook_rag.adapters.embeddings.ollama_embedding_adapter import (
@@ -52,13 +53,14 @@ class TestContainer:
 
         assert isinstance(parser, PyMuPDFAdapter)
 
-    def test_container_vector_store(self) -> None:
-        container = Container(settings=Settings())
+    def test_container_vector_store(self, tmp_path: Path) -> None:
+        container = Container(settings=Settings(qdrant_path=str(tmp_path / "qdrant")))
         store = container.vector_store()
 
         from devbook_rag.adapters.vector.qdrant_adapter import QdrantAdapter
 
         assert isinstance(store, QdrantAdapter)
+        assert container.settings.qdrant_path == str(tmp_path / "qdrant")
 
     @patch("devbook_rag.adapters.embeddings.openai_embedding_adapter.OpenAI")
     @patch("devbook_rag.adapters.llm.openai_llm_adapter.OpenAI")

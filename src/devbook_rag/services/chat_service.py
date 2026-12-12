@@ -56,6 +56,29 @@ class ChatService:
     def _abstention_message(self) -> str:
         return self._settings.abstention_message
 
+    @staticmethod
+    def _normalizar_texto(texto: str) -> str:
+        """Normaliza un texto para comparación: minúsculas, sin espacios ni puntuación final."""
+        import string
+
+        return texto.strip().lower().rstrip(string.punctuation).strip()
+
+    def _es_abstencion(self, texto: str) -> bool:
+        """Determina si un texto es una respuesta de abstención.
+
+        Compara de forma normalizada (minúsculas, sin puntuación final) y
+        tolera que el modelo agregue texto adicional tras el mensaje base.
+        Evita falsos positivos cuando el mensaje es prefijo de otra palabra.
+        """
+        mensaje = self._normalizar_texto(self._abstention_message())
+        contenido = self._normalizar_texto(texto)
+        if contenido == mensaje:
+            return True
+        if contenido.startswith(mensaje):
+            resto = contenido[len(mensaje) :]
+            return resto == "" or resto[0] in " .,;:!?"
+        return False
+
     def answer(
         self,
         question: str,
@@ -92,8 +115,10 @@ class ChatService:
 
         answer = self._llm.generate(messages, temperature=self._settings.llm_temperature)
 
-        # Si el modelo respondió absteniendo, no incluir citas
-        if answer.text.strip() == self._abstention_message():
+        # Si el modelo respondió absteniendo, no incluir citas.
+        # Comparación normalizada para tolerar variaciones de puntuación,
+        # mayúsculas y texto adicional tras el mensaje de abstención.
+        if self._es_abstencion(answer.text):
             return LLMAnswer(text=answer.text, citations=())
 
         # Enriquecer con citas obligatorias basadas en el contexto recuperado

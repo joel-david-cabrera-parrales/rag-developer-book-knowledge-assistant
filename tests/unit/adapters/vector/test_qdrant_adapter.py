@@ -89,7 +89,27 @@ class TestQdrantAdapter:
         adapter.search((0.1, 0.2, 0.3), top_k=4, book_id="libro-1")
 
         call_kwargs = mock_client.query_points.call_args.kwargs
-        assert call_kwargs["query_filter"] is not None
+        query_filter = call_kwargs["query_filter"]
+        assert query_filter is not None
+        # Verificar que el filtro restringe por book_id con el valor correcto
+        must_conditions = query_filter.must
+        assert len(must_conditions) == 1
+        field_condition = must_conditions[0]
+        assert field_condition.key == "book_id"
+        assert field_condition.match.value == "libro-1"
+
+    def test_search_without_book_id_has_no_filter(
+        self, sample_embedded_chunks: list[EmbeddedChunk], settings
+    ) -> None:
+        adapter, mock_client = self._make_adapter_with_mock_client(settings)
+        mock_response = MagicMock()
+        mock_response.points = []
+        mock_client.query_points.return_value = mock_response
+
+        adapter.search((0.1, 0.2, 0.3), top_k=4)
+
+        call_kwargs = mock_client.query_points.call_args.kwargs
+        assert call_kwargs["query_filter"] is None
 
     def test_search_respects_top_k(
         self, sample_embedded_chunks: list[EmbeddedChunk], settings
