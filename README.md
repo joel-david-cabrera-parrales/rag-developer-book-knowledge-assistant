@@ -19,7 +19,7 @@ Responde preguntas usando exclusivamente el contenido de libros técnicos en PDF
 | :--- | :--- | :--- |
 | **Scaffold** | Estructura, dependencias, configuración `.env`, entrypoint | ✅ Completado |
 | **Fase 1 (MVP)** | Ingesta CLI · recuperación densa · prompt anti-alucinación · chat CLI | ✅ Completado |
-| **Fase 2** | Multi-libro · búsqueda híbrida · reranking · Qdrant en Docker · UI Chainlit | ⏳ Pendiente |
+| **Fase 2** | UI Chainlit · multi-libro · búsqueda híbrida · reranking · Qdrant en Docker | 🚧 En curso (UI Chainlit) |
 
 ---
 
@@ -166,6 +166,7 @@ devbook 0.1.0
 | `devbook ingest <pdf>` | Procesa e indexa un PDF en Qdrant |
 | `devbook chat "<pregunta>"` | Consulta el libro indexado y responde con citas |
 | `devbook reset [--force]` | Elimina el índice vectorial embebido de Qdrant |
+| `chainlit run app/main.py --host 127.0.0.1 --port 8000` | Inicia la interfaz web local |
 | `pytest` | Tests unitarios e integración |
 | `ruff check .` | Linting |
 | `ruff format .` | Formateo |
@@ -197,6 +198,35 @@ Boundary Value Analysis (BVA) es una técnica de diseño de pruebas...
 [1] Software Testing — Página 42: Define Boundary Value Analysis como...
 [2] Software Testing — Página 45: Explica los casos extremos...
 ```
+
+## Interfaz web (Chainlit)
+
+La interfaz web consume `ChatService.stream_answer` a través del contenedor de dependencias: la lógica de abstención y de citas vive en el servicio, no en la UI.
+
+**Requisitos:** un libro ya indexado (`devbook ingest ...`) y el `.env` configurado con el proveedor de IA.
+
+**Arranque local:**
+
+```powershell
+chainlit run app/main.py --host 127.0.0.1 --port 8000
+```
+
+Si el entorno no está activado: `.\.venv\Scripts\chainlit.exe run app/main.py --host 127.0.0.1 --port 8000`.
+
+Qué hace:
+
+- Responde en *streaming*, token a token.
+- Al terminar, adjunta las fuentes como elementos que se abren al lado del mensaje, con libro, página y texto del fragmento.
+- Cuando la información no está en el libro, muestra la abstención sin fuentes.
+
+**Límites y seguridad:**
+
+- **Solo uso local.** Arranca siempre en `127.0.0.1`; no expongas la app en red.
+- **Sin subida de archivos.** `.chainlit/config.toml` está versionado con la subida espontánea desactivada y con orígenes limitados a `localhost`/`127.0.0.1`.
+- **Chainlit está archivado** y no recibe mantenimiento ni actualizaciones de seguridad. La vulnerabilidad [CVE-2026-110699](https://cert.pl/en/posts/2026/11/CVE-2026-110699/) (omisión del bloqueo de subida de archivos) no tiene parche: según el aviso, desactivar la subida solo afecta al frontend y los endpoints del backend siguen activos. Por eso la medida efectiva es no exponer la app en red.
+- **Qdrant embebido** bloquea `data/qdrant` mientras la UI está abierta: cierra la UI antes de usar la CLI (y viceversa).
+
+`.chainlit/translations/` y `.files/` siguen siendo estado local y están ignorados por git.
 
 ### Calidad de código
 
@@ -270,8 +300,9 @@ La columna *Default* refleja los valores por defecto del código (`Settings`). L
 
 ```
 .
-├── app/                    # Interfaz Chainlit (Fase 2)
-│   └── ui/                 # Componentes: citas, formato
+├── app/                    # Interfaz web con Chainlit
+│   ├── main.py             # Handlers de Chainlit (on_chat_start, on_message)
+│   └── ui/                 # Componentes: fuentes y streaming
 ├── data/
 │   ├── raw/                # PDFs originales (ignorados por git)
 │   └── qdrant/             # Índice vectorial embebido (ignorados por git)

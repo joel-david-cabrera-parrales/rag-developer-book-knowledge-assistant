@@ -3,10 +3,12 @@
 from collections.abc import Iterator, Sequence
 
 from devbook_rag.domain.entities import (
+    CitationsEvent,
     DocumentChunk,
     LLMAnswer,
     LLMMessage,
     RetrievedChunk,
+    TokenEvent,
 )
 from devbook_rag.services.chat_service import ChatService
 
@@ -430,3 +432,124 @@ class TestChatService:
         answer = service.answer("pregunta")
 
         assert len(answer.citations) == 1
+
+
+class StreamingLLM(FakeLLM):
+    """Fake de LLMPort que emite fragmentos configurables en streaming."""
+
+    def __init__(self, fragments: list[str]) -> None:
+        super().__init__()
+        self.fragments = fragments
+        self.stream_messages: list[list[LLMMessage]] = []
+
+    def stream(
+        self,
+        messages: Sequence[LLMMessage],
+        *,
+        temperature: float = 0.1,
+    ) -> Iterator[str]:
+        self.stream_messages.append(list(messages))
+        yield from self.fragments
+
+
+class TestChatServiceStreamAnswer:
+    """Pruebas de ChatService.stream_answer (eventos de token y de citas)."""
+
+    def _service(
+        self,
+        settings,
+        *,
+        results: list[RetrievedChunk] | None = None,
+        fragments: list[str] | None = None,
+    ) -> tuple[ChatService, StreamingLLM]:
+        retrieval = FakeRetrievalService(results=results or [])
+        llm = StreamingLLM(fragments or ["hola", " mundo"])
+        service = ChatService(
+            retrieval_service=retrieval,  # type: ignore[arg-type]
+            llm=llm,
+            settings=settings,
+        )
+        return service, llm
+
+    def _retrieved(self, score: float = 0.9) -> list[RetrievedChunk]:
+        chunk = DocumentChunk(id="c1", text="concepto de testing", page_number=12)
+        return [RetrievedChunk(chunk=chunk, score=score)]
+
+    def test_stream_answer_emits_tokens_then_citations(self, settings) -> None:
+        service, _ = self._service(settings, results=self._retrieved())
+
+        events = list(service.stream_answer("¿Qué es testing?"))
+
+        assert events[:-1] == [TokenEvent(text="hola"), TokenEvent(text=" mundo")]
+        final = events[-1]
+        assert isinstance(final, CitationsEvent)
+        assert len(final.citations) == 1
+        assert final.citations[0].page_number == 12
+        assert final.citations[0].text == "concepto de testing"
+
+    def test_stream_answer_includes_book_title(self, settings) -> None:
+        settings.book_title = "Software Testing"
+        service, _ = self._service(settings, results=self._retrieved())
+
+        events = list(service.stream_answer("pregunta"))
+
+        final = events[-1]
+        assert isinstance(final, CitationsEvent)
+        assert final.citations[0].book_title == "Software Testing"
+
+    def test_stream_answer_abstains_without_calling_llm_when_no_results(self, settings) -> None:
+        service, llm = self._service(settings, results=[])
+
+        events = list(service.stream_answer("pregunta"))
+
+        assert events == [
+            TokenEvent(text=settings.abstention_message),
+            CitationsEvent(citations=()),
+        ]
+        assert llm.stream_messages == []
+
+    def test_stream_answer_abstains_below_relevance_threshold(self, settings) -> None:
+        settings.min_relevance_score = 0.9
+        service, llm = self._service(settings, results=self._retrieved(score=0.1))
+
+        events = list(service.stream_answer("pregunta"))
+
+        assert events == [
+            TokenEvent(text=settings.abstention_message),
+            CitationsEvent(citations=()),
+        ]
+        assert llm.stream_messages == []
+
+    def test_stream_answer_final_citations_empty_when_model_abstains(self, settings) -> None:
+        service, _ = self._service(
+            settings,
+            results=self._retrieved(),
+            fragments=[settings.abstention_message],
+        )
+
+        events = list(service.stream_answer("pregunta"))
+
+        assert events[0] == TokenEvent(text=settings.abstention_message)
+        assert events[-1] == CitationsEvent(citations=())
+
+    def test_stream_answer_detects_abstention_across_fragments(self, settings) -> None:
+        """La abstención se evalúa sobre el texto acumulado, no por fragmento."""
+        mitad = len(settings.abstention_message) // 2
+        service, _ = self._service(
+            settings,
+            results=self._retrieved(),
+            fragments=[settings.abstention_message[:mitad], settings.abstention_message[mitad:]],
+        )
+
+        events = list(service.stream_answer("pregunta"))
+
+        assert events[-1] == CitationsEvent(citations=())
+
+    def test_stream_answer_includes_context_in_prompt(self, settings) -> None:
+        service, llm = self._service(settings, results=self._retrieved())
+
+        list(service.stream_answer("pregunta"))
+
+        assert len(llm.stream_messages) == 1
+        system_messages = [m for m in llm.stream_messages[0] if m.role == "system"]
+        assert "concepto de testing" in system_messages[0].content

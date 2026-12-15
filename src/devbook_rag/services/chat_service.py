@@ -10,7 +10,15 @@ from __future__ import annotations
 from collections.abc import Iterator, Sequence
 
 from devbook_rag.config.settings import Settings
-from devbook_rag.domain.entities import Citation, LLMAnswer, LLMMessage, RetrievedChunk
+from devbook_rag.domain.entities import (
+    ChatEvent,
+    Citation,
+    CitationsEvent,
+    LLMAnswer,
+    LLMMessage,
+    RetrievedChunk,
+    TokenEvent,
+)
 from devbook_rag.domain.ports import LLMPort
 from devbook_rag.services.retrieval_service import RetrievalService
 
@@ -85,6 +93,37 @@ class ChatService:
             return resto == "" or resto[0] in " .,;:!?"
         return False
 
+    def _retrieve_or_abstain(
+        self,
+        question: str,
+        *,
+        top_k: int | None = None,
+        book_id: str | None = None,
+    ) -> list[RetrievedChunk]:
+        """Recupera los fragmentos relevantes para la pregunta.
+
+        Devuelve una lista vacía cuando el servicio debe abstenerse sin llamar
+        al modelo: no hay resultados o el mejor score está por debajo del
+        umbral de relevancia (protege contra alucinaciones y ahorra tokens).
+        """
+        retrieved = list(self._retrieval.search(question, top_k=top_k, book_id=book_id))
+        if not retrieved:
+            return []
+        if self._retrieval.best_score(retrieved) < self._settings.min_relevance_score:
+            return []
+        return retrieved
+
+    def _build_citations(self, retrieved: Sequence[RetrievedChunk]) -> tuple[Citation, ...]:
+        """Construye las citas obligatorias a partir del contexto recuperado."""
+        return tuple(
+            Citation(
+                page_number=r.chunk.page_number,
+                text=r.chunk.text,
+                book_title=self._settings.book_title,
+            )
+            for r in retrieved
+        )
+
     def answer(
         self,
         question: str,
@@ -102,18 +141,8 @@ class ChatService:
         Returns:
             Respuesta generada con citas obligatorias.
         """
-        retrieved = self._retrieval.search(
-            question,
-            top_k=top_k,
-            book_id=book_id,
-        )
-
+        retrieved = self._retrieve_or_abstain(question, top_k=top_k, book_id=book_id)
         if not retrieved:
-            return LLMAnswer(text=self._abstention_message(), citations=())
-
-        # Umbral de relevancia: si el mejor score está por debajo, abstenerse
-        # sin llamar al modelo (protege contra alucinaciones y ahorra tokens).
-        if self._retrieval.best_score(retrieved) < self._settings.min_relevance_score:
             return LLMAnswer(text=self._abstention_message(), citations=())
 
         context = self._build_context(retrieved)
@@ -128,14 +157,7 @@ class ChatService:
             return LLMAnswer(text=answer.text, citations=())
 
         # Enriquecer con citas obligatorias basadas en el contexto recuperado
-        citations = tuple(
-            Citation(
-                page_number=r.chunk.page_number,
-                text=r.chunk.text,
-                book_title=self._settings.book_title,
-            )
-            for r in retrieved
-        )
+        citations = self._build_citations(retrieved)
 
         return LLMAnswer(text=answer.text, citations=citations)
 
@@ -147,17 +169,8 @@ class ChatService:
         book_id: str | None = None,
     ) -> Iterator[str]:
         """Genera una respuesta por fragmentos (streaming), RF09."""
-        retrieved = self._retrieval.search(
-            question,
-            top_k=top_k,
-            book_id=book_id,
-        )
-
+        retrieved = self._retrieve_or_abstain(question, top_k=top_k, book_id=book_id)
         if not retrieved:
-            yield self._abstention_message()
-            return
-
-        if self._retrieval.best_score(retrieved) < self._settings.min_relevance_score:
             yield self._abstention_message()
             return
 
@@ -165,6 +178,50 @@ class ChatService:
         messages = self._build_messages(question, context)
 
         yield from self._llm.stream(messages, temperature=self._settings.llm_temperature)
+
+    def stream_answer(
+        self,
+        question: str,
+        *,
+        top_k: int | None = None,
+        book_id: str | None = None,
+    ) -> Iterator[ChatEvent]:
+        """Genera la respuesta en streaming junto con sus citas (RF07, RF09).
+
+        Emite un :class:`TokenEvent` por cada fragmento de texto y cierra con un
+        :class:`CitationsEvent`. El evento final llega con las citas vacías
+        cuando el servicio se abstiene: sin resultados, por debajo del umbral de
+        relevancia o porque el modelo respondió absteniendo.
+
+        Args:
+            question: Pregunta del usuario.
+            top_k: Número de fragmentos a recuperar.
+            book_id: Si se indica, restringe la búsqueda a ese libro.
+
+        Yields:
+            Eventos de token y, al final, el evento de citas.
+        """
+        retrieved = self._retrieve_or_abstain(question, top_k=top_k, book_id=book_id)
+        if not retrieved:
+            yield TokenEvent(text=self._abstention_message())
+            yield CitationsEvent(citations=())
+            return
+
+        context = self._build_context(retrieved)
+        messages = self._build_messages(question, context)
+
+        fragments: list[str] = []
+        for fragment in self._llm.stream(messages, temperature=self._settings.llm_temperature):
+            fragments.append(fragment)
+            yield TokenEvent(text=fragment)
+
+        # La abstención del modelo solo se conoce al final: se evalúa sobre el
+        # texto acumulado para no adjuntar citas a una respuesta de abstención.
+        if self._es_abstencion("".join(fragments)):
+            yield CitationsEvent(citations=())
+            return
+
+        yield CitationsEvent(citations=self._build_citations(retrieved))
 
     def _build_context(self, retrieved: Sequence[RetrievedChunk]) -> str:
         """Construye el bloque de contexto a partir de los fragmentos."""

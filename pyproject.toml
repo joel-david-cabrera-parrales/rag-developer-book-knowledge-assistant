@@ -72,14 +72,14 @@ include = ["src/devbook_rag", "docs", "tests", "README.md"]
 [tool.ruff]
 line-length = 100
 target-version = "py313"
-src = ["src", "tests"]
+src = ["src", "tests", "app"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "C4", "PTH", "RUF"]
 ignore = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["devbook_rag"]
+known-first-party = ["devbook_rag", "app"]
 
 [tool.ruff.format]
 quote-style = "double"
@@ -87,7 +87,7 @@ quote-style = "double"
 # ---------------------------------------------------------------- Pytest
 [tool.pytest.ini_options]
 minversion = "9.0"
-pythonpath = ["src"]
+pythonpath = ["src", "."]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 addopts = "-ra --strict-markers"
