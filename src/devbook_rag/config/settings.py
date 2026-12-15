@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     book_exclude_pages: str = ""  # "1-8,12" o vacío
     book_id: str | None = None
     book_pdf_path: str | None = None
+    book_title: str | None = None
 
     # Recuperación
     retrieval_top_k: int = 4

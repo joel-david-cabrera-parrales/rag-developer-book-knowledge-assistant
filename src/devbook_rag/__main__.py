@@ -65,7 +65,8 @@ def _cmd_chat(args: argparse.Namespace, container: Container) -> int:
                 text = citation.text
                 if len(text) > 120:
                     text = text[:117] + "..."
-                print(f"[{i}] Página {citation.page_number}: {text}")
+                titulo = f"{citation.book_title} — " if citation.book_title else ""
+                print(f"[{i}] {titulo}Página {citation.page_number}: {text}")
         return 0
     except Exception as exc:
         if container.settings.log_level.upper() == "DEBUG":

@@ -127,6 +127,48 @@ def test_chat_retorna_0_con_citas(tmp_path: Path) -> None:
     mock_service.answer.assert_called_once_with("¿Qué es BVA?", top_k=4, book_id="mi-libro")
 
 
+def test_chat_muestra_titulo_del_libro_en_fuentes(tmp_path: Path, capsys) -> None:
+    """Si la cita trae título del libro, la CLI lo muestra junto a la página."""
+    settings = Settings(qdrant_path=str(tmp_path / "qdrant"))
+    container = Container(settings=settings)
+
+    mock_service = MagicMock()
+    mock_service.answer.return_value = LLMAnswer(
+        text="Respuesta de prueba",
+        citations=(Citation(page_number=42, text="texto de cita", book_title="Software Testing"),),
+    )
+
+    args = argparse.Namespace(pregunta="¿Qué es BVA?", top_k=4, book_id=None)
+
+    with patch.object(container, "chat_service", return_value=mock_service):
+        result = _cmd_chat(args, container)
+
+    assert result == 0
+    salida = capsys.readouterr().out
+    assert "Software Testing — Página 42" in salida
+
+
+def test_chat_sin_titulo_muestra_solo_la_pagina(tmp_path: Path, capsys) -> None:
+    """Sin título configurado, la CLI muestra únicamente la página."""
+    settings = Settings(qdrant_path=str(tmp_path / "qdrant"))
+    container = Container(settings=settings)
+
+    mock_service = MagicMock()
+    mock_service.answer.return_value = LLMAnswer(
+        text="Respuesta de prueba",
+        citations=(Citation(page_number=7, text="texto de cita"),),
+    )
+
+    args = argparse.Namespace(pregunta="¿Qué es BVA?", top_k=4, book_id=None)
+
+    with patch.object(container, "chat_service", return_value=mock_service):
+        result = _cmd_chat(args, container)
+
+    assert result == 0
+    salida = capsys.readouterr().out
+    assert "[1] Página 7:" in salida
+
+
 def test_chat_sin_top_k_usa_none(tmp_path: Path) -> None:
     """Cuando --top-k no se pasa, se envía None al servicio (usa settings)."""
     settings = Settings(qdrant_path=str(tmp_path / "qdrant"))

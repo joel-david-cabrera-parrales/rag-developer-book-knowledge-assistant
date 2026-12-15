@@ -285,3 +285,148 @@ class TestChatService:
         fragments = list(service.stream("pregunta"))
 
         assert fragments == ["fragmento"]
+
+    def test_citations_include_book_title_from_settings(
+        self,
+        settings,
+    ) -> None:
+        """Las citas incluyen el título del libro configurado en Settings."""
+        settings.book_title = "Software Testing"
+        chunk = DocumentChunk(id="c1", text="concepto de testing", page_number=12)
+        retrieved = [RetrievedChunk(chunk=chunk, score=0.9)]
+
+        retrieval = FakeRetrievalService(results=retrieved)
+        llm = FakeLLM()
+
+        service = ChatService(
+            retrieval_service=retrieval,  # type: ignore[arg-type]
+            llm=llm,
+            settings=settings,
+        )
+
+        answer = service.answer("¿Qué es testing?")
+
+        assert answer.citations[0].book_title == "Software Testing"
+
+    def test_citations_have_no_book_title_when_not_configured(
+        self,
+        settings,
+    ) -> None:
+        """Sin BOOK_TITLE configurado, las citas no inventan un título."""
+        chunk = DocumentChunk(id="c1", text="concepto de testing", page_number=12)
+        retrieved = [RetrievedChunk(chunk=chunk, score=0.9)]
+
+        retrieval = FakeRetrievalService(results=retrieved)
+        llm = FakeLLM()
+
+        service = ChatService(
+            retrieval_service=retrieval,  # type: ignore[arg-type]
+            llm=llm,
+            settings=settings,
+        )
+
+        answer = service.answer("¿Qué es testing?")
+
+        assert answer.citations[0].book_title is None
+
+    def test_answer_abstains_when_llm_adds_text_after_newline(
+        self,
+        settings,
+    ) -> None:
+        """Si el modelo añade texto tras un salto de línea, sigue siendo abstención."""
+        chunk = DocumentChunk(id="c1", text="contexto", page_number=5)
+        retrieved = [RetrievedChunk(chunk=chunk, score=0.9)]
+
+        retrieval = FakeRetrievalService(results=retrieved)
+        llm = FakeLLM()
+        llm.answer = LLMAnswer(
+            text=(
+                f"{settings.abstention_message}\n\nNo hay información sobre ese tema en el libro."
+            ),
+            citations=(),
+        )
+
+        service = ChatService(
+            retrieval_service=retrieval,  # type: ignore[arg-type]
+            llm=llm,
+            settings=settings,
+        )
+
+        answer = service.answer("pregunta")
+
+        assert answer.citations == ()
+
+    def test_answer_abstains_with_uppercase_and_final_punctuation(
+        self,
+        settings,
+    ) -> None:
+        """Variaciones de mayúsculas y puntuación final siguen siendo abstención."""
+        chunk = DocumentChunk(id="c1", text="contexto", page_number=5)
+        retrieved = [RetrievedChunk(chunk=chunk, score=0.9)]
+
+        retrieval = FakeRetrievalService(results=retrieved)
+        llm = FakeLLM()
+        llm.answer = LLMAnswer(
+            text=settings.abstention_message.upper() + ".",
+            citations=(),
+        )
+
+        service = ChatService(
+            retrieval_service=retrieval,  # type: ignore[arg-type]
+            llm=llm,
+            settings=settings,
+        )
+
+        answer = service.answer("pregunta")
+
+        assert answer.citations == ()
+
+    def test_answer_keeps_citations_when_abstention_is_a_word_prefix(
+        self,
+        settings,
+    ) -> None:
+        """Si el mensaje es solo prefijo de otra palabra, no es abstención."""
+        chunk = DocumentChunk(id="c1", text="contexto", page_number=5)
+        retrieved = [RetrievedChunk(chunk=chunk, score=0.9)]
+
+        retrieval = FakeRetrievalService(results=retrieved)
+        llm = FakeLLM()
+        llm.answer = LLMAnswer(
+            text=f"{settings.abstention_message}s adicionales",
+            citations=(),
+        )
+
+        service = ChatService(
+            retrieval_service=retrieval,  # type: ignore[arg-type]
+            llm=llm,
+            settings=settings,
+        )
+
+        answer = service.answer("pregunta")
+
+        assert len(answer.citations) == 1
+
+    def test_answer_keeps_citations_when_phrase_is_not_at_start(
+        self,
+        settings,
+    ) -> None:
+        """Si la frase aparece en medio de la respuesta, no es abstención."""
+        chunk = DocumentChunk(id="c1", text="contexto", page_number=5)
+        retrieved = [RetrievedChunk(chunk=chunk, score=0.9)]
+
+        retrieval = FakeRetrievalService(results=retrieved)
+        llm = FakeLLM()
+        llm.answer = LLMAnswer(
+            text=f"Según el libro: {settings.abstention_message}",
+            citations=(),
+        )
+
+        service = ChatService(
+            retrieval_service=retrieval,  # type: ignore[arg-type]
+            llm=llm,
+            settings=settings,
+        )
+
+        answer = service.answer("pregunta")
+
+        assert len(answer.citations) == 1

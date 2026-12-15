@@ -79,3 +79,21 @@ class TestOpenAIEmbeddingAdapter:
 
         with pytest.raises(EmbeddingError):
             adapter.embed_query("consulta")
+
+    @patch("devbook_rag.adapters.embeddings.openai_embedding_adapter.OpenAI")
+    def test_dimensions_unknown_model_raises(self, mock_openai: MagicMock, settings) -> None:
+        """Un modelo fuera de la tabla conocida lanza EmbeddingError, no un fallback."""
+        adapter = OpenAIEmbeddingAdapter(settings=settings, model="modelo-desconocido")
+
+        with pytest.raises(EmbeddingError, match="modelo-desconocido"):
+            _ = adapter.dimensions
+
+    def test_known_dimensions_table_is_module_level(self) -> None:
+        """La tabla de dimensiones conocidas es una constante de módulo reutilizable."""
+        from devbook_rag.adapters.embeddings.openai_embedding_adapter import (
+            KNOWN_EMBEDDING_DIMENSIONS,
+        )
+
+        assert KNOWN_EMBEDDING_DIMENSIONS["text-embedding-3-small"] == 1536
+        assert KNOWN_EMBEDDING_DIMENSIONS["text-embedding-3-large"] == 3072
+        assert KNOWN_EMBEDDING_DIMENSIONS["text-embedding-ada-002"] == 1536

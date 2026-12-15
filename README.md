@@ -194,8 +194,8 @@ Salida ejemplo:
 --- Respuesta ---
 Boundary Value Analysis (BVA) es una técnica de diseño de pruebas...
 --- Fuentes ---
-[1] Página 42: Define Boundary Value Analysis como...
-[2] Página 45: Explica los casos extremos...
+[1] Software Testing — Página 42: Define Boundary Value Analysis como...
+[2] Software Testing — Página 45: Explica los casos extremos...
 ```
 
 ### Calidad de código
@@ -240,12 +240,14 @@ Qdrant siempre opera en modo embebido en disco durante la Fase 1.
 
 | Variable | Default | Descripción |
 | :--- | :--- | :--- |
-| `BOOK_ID` | `software-testing` | Identificador del libro (usado en los IDs de fragmentos). |
-| `BOOK_TITLE` | `Software Testing` | Título mostrado en las citas. |
-| `BOOK_PDF_PATH` | `data/raw/software-testing.pdf` | Ruta al PDF a indexar. |
-| `BOOK_EXCLUDE_PAGES` | `1-8` | Páginas a descartar: `1-8,12,20-23`. |
+| `BOOK_ID` | — (sin valor por defecto) | Identificador del libro (usado en los IDs de fragmentos). |
+| `BOOK_TITLE` | — (sin valor por defecto) | Título mostrado en las citas. |
+| `BOOK_PDF_PATH` | — (sin valor por defecto) | Ruta al PDF a indexar. |
+| `BOOK_EXCLUDE_PAGES` | `""` (vacío) | Páginas a descartar: `1-8,12,20-23`. |
 | `CHUNK_SIZE_TOKENS` | `600` | Tamaño de fragmento en tokens. |
 | `CHUNK_OVERLAP_RATIO` | `0.1` | Solapamiento entre fragmentos (10%). |
+
+La columna *Default* refleja los valores por defecto del código (`Settings`). Los valores de ejemplo (`software-testing`, `1-8`) provienen de `.env.example`, no del código.
 
 ### Recuperación y respuesta
 

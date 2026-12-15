@@ -7,7 +7,8 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True, slots=True)
 class Citation:
-    """Evidencia (página + texto) que respalda una respuesta."""
+    """Evidencia (libro + página + texto) que respalda una respuesta."""
 
     page_number: int
     text: str
+    book_title: str | None = None

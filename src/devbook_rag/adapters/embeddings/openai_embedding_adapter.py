@@ -13,6 +13,12 @@ from openai import OpenAI
 from devbook_rag.config.settings import Settings
 from devbook_rag.domain.ports import EmbeddingError
 
+KNOWN_EMBEDDING_DIMENSIONS: dict[str, int] = {
+    "text-embedding-3-small": 1536,
+    "text-embedding-3-large": 3072,
+    "text-embedding-ada-002": 1536,
+}
+
 
 class OpenAIEmbeddingAdapter:
     """Genera embeddings usando el modelo configurado en Settings de OpenAI."""
@@ -30,13 +36,8 @@ class OpenAIEmbeddingAdapter:
     @property
     def dimensions(self) -> int:
         """Dimensión de los vectores generados por el modelo."""
-        known: dict[str, int] = {
-            "text-embedding-3-small": 1536,
-            "text-embedding-3-large": 3072,
-            "text-embedding-ada-002": 1536,
-        }
-        if self._model in known:
-            return known[self._model]
+        if self._model in KNOWN_EMBEDDING_DIMENSIONS:
+            return KNOWN_EMBEDDING_DIMENSIONS[self._model]
         raise EmbeddingError(
             f"Dimensión desconocida para el modelo de embeddings '{self._model}'. "
             "Añádalo a la tabla de dimensiones conocidas."

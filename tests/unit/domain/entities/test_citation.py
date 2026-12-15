@@ -14,6 +14,16 @@ def test_citation_creation() -> None:
     assert citation.text == "texto citado"
 
 
+def test_citation_book_title_is_optional() -> None:
+    citation = Citation(page_number=3, text="texto")
+
+    assert citation.book_title is None
+
+    con_titulo = Citation(page_number=3, text="texto", book_title="Software Testing")
+
+    assert con_titulo.book_title == "Software Testing"
+
+
 def test_citation_is_frozen() -> None:
     citation = Citation(page_number=1, text="texto")
 

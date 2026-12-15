@@ -58,10 +58,16 @@ class ChatService:
 
     @staticmethod
     def _normalizar_texto(texto: str) -> str:
-        """Normaliza un texto para comparación: minúsculas, sin espacios ni puntuación final."""
+        """Normaliza un texto para comparación.
+
+        Colapsa espacios y saltos de línea, pasa a minúsculas y quita la
+        puntuación final, de modo que el mensaje de abstención se reconozca
+        aunque el modelo añada texto después en otra línea.
+        """
         import string
 
-        return texto.strip().lower().rstrip(string.punctuation).strip()
+        compactado = " ".join(texto.split())
+        return compactado.lower().rstrip(string.punctuation).strip()
 
     def _es_abstencion(self, texto: str) -> bool:
         """Determina si un texto es una respuesta de abstención.
@@ -123,7 +129,12 @@ class ChatService:
 
         # Enriquecer con citas obligatorias basadas en el contexto recuperado
         citations = tuple(
-            Citation(page_number=r.chunk.page_number, text=r.chunk.text) for r in retrieved
+            Citation(
+                page_number=r.chunk.page_number,
+                text=r.chunk.text,
+                book_title=self._settings.book_title,
+            )
+            for r in retrieved
         )
 
         return LLMAnswer(text=answer.text, citations=citations)

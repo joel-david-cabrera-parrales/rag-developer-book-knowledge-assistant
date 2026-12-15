@@ -1,6 +1,8 @@
 # ESPECIFICACIÓN TÉCNICA Y ALCANCE DE PROYECTO
 ## Sistema RAG de Asistencia Técnica: *Developer Book Knowledge Assistant*
 
+> **Nota de alcance (2026-12-14):** la Fase 1 se entrega con interfaz de línea de comandos (`devbook`). La interfaz web con Chainlit forma parte de la Fase 2.
+
 ---
 
 ### 1. Planteamiento del Problema
@@ -31,13 +33,13 @@ El stack fue seleccionado bajo el criterio de **arquitectura evolutiva**: no req
 
 | Capa | Tecnología | Justificación Técnica |
 | :--- | :--- | :--- |
-| **Lenguaje** | **Python 3.11+** | Ecosistema maduro y estándar en aplicaciones de IA e indexación. |
+| **Lenguaje** | **Python 3.13+** | Ecosistema maduro y estándar en aplicaciones de IA e indexación. |
 | **Framework RAG** | **LlamaIndex** | Diseñado expresamente para RAG documental; maneja nodos, metadatos, citas de fuentes y sintetizadores de contexto de forma nativa y superior a otros frameworks. |
 | **Parser de PDF** | **PyMuPDF (`fitz`)** | Extracción ultrarrápida, precisa y con bajo consumo de memoria. Mantiene mapeada la relación texto-página de forma nativa. |
 | **Vector Database** | **Qdrant** | **Clave evolutiva:** En la Fase 1 opera en modo embebido en disco (`path="./qdrant_data"`). En la Fase 2, se conecta a Docker/Cloud sin cambiar la API. Soporta nativamente filtrado de metadatos y búsqueda híbrida. |
 | **Embeddings** | **OpenAI `text-embedding-3-small`** *(Alt. Local: BGE-M3)* | Alto rendimiento multidimensional a coste casi nulo (indexar 200 páginas cuesta menos de $0.005 USD). Excelente captura semántica de conceptos técnicos. |
 | **Generador (LLM)** | **OpenAI `gpt-4o-mini`** *(Alt. Local: Llama 3.1 8B vía Ollama)* | Excelente capacidad de seguimiento de instrucciones de restricción (baja alucinación), velocidad de inferencia alta y costos mínimos para desarrollo. |
-| **Interfaz de Usuario** | **Chainlit** | Diseñada exclusivamente para asistentes de IA. Trae soporte nativo para *streaming*, colapsables para visualizar las citas/fuentes (*Sources*) y componentes de chat listos para producción. |
+| **Interfaz de Usuario** | **CLI (`devbook`) en Fase 1 · Chainlit en Fase 2** | La Fase 1 se entrega como CLI reproducible. Chainlit está diseñada exclusivamente para asistentes de IA: trae soporte nativo para *streaming*, colapsables para visualizar las citas/fuentes (*Sources*) y componentes de chat listos para producción. |
 
 ---
 
@@ -50,7 +52,7 @@ El stack fue seleccionado bajo el criterio de **arquitectura evolutiva**: no req
            │ • Qdrant en modo embebido (local).            │
            │ • Ingesta por script CLI.                     │
            │ • Búsqueda vectorial densa estándar (Top-k).   │
-           │ • Chat con Chainlit + fuentes citadas.        │
+           │ • Chat por CLI con fuentes citadas.           │
            └───────────────────────┬───────────────────────┘
                                    │ Evolución de arquitectura
                                    ▼
@@ -69,7 +71,7 @@ El stack fue seleccionado bajo el criterio de **arquitectura evolutiva**: no req
 * **Ingesta:** Script que extrae texto, descarta páginas no informativas (índice, portada), divide en fragmentos (*chunks*) e indexa en Qdrant local.
 * **Recuperación:** Búsqueda por similitud semántica (Top-$k$ fragmentos más relevantes, $k=4$).
 * **Generación:** Prompt estricto anti-alucinación con citas de número de página.
-* **Frontend:** Interfaz web local con Chainlit donde se pueda chatear y verificar las fuentes originales desplegadas.
+* **Interfaz:** CLI `devbook` (`devbook chat`) que muestra la respuesta formateada y las fuentes utilizadas con libro y página.
 
 #### 4.2. Fase 2: Expansión y Producción Personal
 * **Soporte Multi-libro:** Capacidad para indexar múltiples libros (ej. arquitectura de software, bases de datos, patrones de diseño).
@@ -77,6 +79,7 @@ El stack fue seleccionado bajo el criterio de **arquitectura evolutiva**: no req
 * **Capa de Reranking:** Uso de un modelo Reranker para ordenar los mejores fragmentos antes de enviarlos al LLM, reduciendo el ruido de contexto.
 * **Filtrado por Metadatos desde la UI:** Posibilidad de seleccionar mediante un selector en Chainlit si la consulta se realiza sobre un libro en particular o sobre toda la biblioteca.
 * **Infraestructura:** Despliegue de Qdrant mediante contenedor Docker local.
+* **Interfaz web:** UI con Chainlit sobre `ChatService.stream`, con diálogo continuo y fuentes desplegables.
 
 #### 4.3. Fuera de Alcance (Out of Scope)
 * Parseo de diagramas complejos o imágenes dentro del PDF (se procesa únicamente texto y bloques de código legibles).
@@ -97,7 +100,7 @@ El stack fue seleccionado bajo el criterio de **arquitectura evolutiva**: no req
 * **RF06 - Control Estricto de Alucinación:** El sistema debe restringir al LLM para que responda únicamente con base en el contexto provisto. Si la respuesta no figura en los fragmentos, el modelo debe contestar explícitamente: *"Esta información no se encuentra en el libro proporcionado"*.
 * **RF07 - Trazabilidad y Citas Obligatorias:** Cada respuesta generada debe mostrar de forma visual qué páginas del libro se usaron como evidencia para la respuesta.
 * **RF08 - Formateo Técnico:** La salida generada por el asistente debe soportar Markdown estructurado (negritas, listas, bloques de código con resaltado de sintaxis).
-* **RF09 - Interfaz Conversacional Fluida:** La UI debe permitir diálogo continuo con streaming de texto (token por token) y mostrar un acordeón colapsable con el texto crudo de los fragmentos recuperados.
+* **RF09 - Interfaz Conversacional Fluida:** El servicio debe entregar la respuesta token por token (*streaming*). En Fase 1 la CLI `devbook chat` resuelve una consulta por invocación y muestra la respuesta completa con sus fuentes; el diálogo continuo y el acordeón colapsable con el texto crudo de los fragmentos llegan con la UI de Chainlit en Fase 2.
 
 #### 5.2. Requisitos No Funcionales (RNF)
 
@@ -115,4 +118,4 @@ El MVP se considerará completado y exitoso si cumple con las siguientes validac
 1. **Prueba de Ingesta:** El PDF de ~200 páginas de testing es procesado e indexado en Qdrant sin errores de memoria ni pérdida de páginas.
 2. **Prueba de Consulta Precisa:** Al preguntar: *"¿Qué es Boundary Value Analysis y cuál es su objetivo?"*, el sistema responde la definición sintetizada y referencia las páginas exactas del libro donde se explica dicho concepto.
 3. **Prueba Anti-Alucinación:** Al preguntar sobre un tema ausente en el libro (ej. *"¿Cómo implementar una arquitectura de microservicios con Kafka?"*), el modelo declara explícitamente no tener información en el libro y **no intenta inventar** una respuesta técnica.
-4. **Prueba de Interfaz:** La conversación ocurre a través de Chainlit, mostrando la respuesta formateada y permitiendo abrir un elemento desplegable con el fragmento del PDF utilizado.
+4. **Prueba de Interfaz:** La consulta ocurre a través de la CLI `devbook chat`, mostrando la respuesta formateada en Markdown y las fuentes utilizadas con libro y página. La interfaz web con Chainlit y el desplegable con el fragmento del PDF se validan en la Fase 2.
