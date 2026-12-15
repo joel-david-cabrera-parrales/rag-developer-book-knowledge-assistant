@@ -47,6 +47,7 @@ data/qdrant/*
 # Estado local de Chainlit (se versiona la configuracion segura)
 .chainlit/*
 !.chainlit/config.toml
+chainlit.md
 .files/
 .streamlit/
 
