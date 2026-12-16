@@ -164,7 +164,7 @@ devbook 0.1.0
 | :--- | :--- |
 | `devbook --version` | Muestra la versión instalada |
 | `devbook ingest <pdf>` | Procesa e indexa un PDF en Qdrant |
-| `devbook chat "<pregunta>"` | Consulta el libro indexado y responde con citas |
+| `devbook chat "<pregunta>"` | Consulta el libro indexado y responde en streaming con citas |
 | `devbook reset [--force]` | Elimina el índice vectorial embebido de Qdrant |
 | `pytest` | Tests unitarios e integración |
 | `ruff check .` | Linting |
@@ -197,6 +197,12 @@ Boundary Value Analysis (BVA) es una técnica de diseño de pruebas...
 [1] Software Testing — Página 42: Define Boundary Value Analysis como...
 [2] Software Testing — Página 45: Explica los casos extremos...
 ```
+
+**Fuentes mostradas:** solo se citan los fragmentos que el modelo marca como usados con `[F<n>]`
+(por ejemplo `[F3]`, usando la numeración del contexto). Si el modelo no marca ninguno, se aplica
+un respaldo: se conservan los fragmentos con score ≥ `CITATION_SCORE_RATIO` × mejor score (y por
+encima de `MIN_RELEVANCE_SCORE`), con un tope de `CITATION_MAX_SOURCES`. Las citas se deduplican por
+página. Así, con `--top-k 70` ya no se listan 70 fuentes: solo las que respaldan la respuesta.
 
 ### Calidad de código
 
@@ -256,6 +262,9 @@ La columna *Default* refleja los valores por defecto del código (`Settings`). L
 | `RETRIEVAL_TOP_K` | `4` | Fragmentos recuperados por consulta. |
 | `MIN_RELEVANCE_SCORE` | `0.35` | Por debajo de este score se abstiene sin llamar al LLM. |
 | `ABSTENTION_MESSAGE` | *(ver `.env.example`)* | Mensaje cuando la respuesta no está en el libro. |
+| `CITATION_MODE` | `used` | `used`: solo las fuentes que el modelo marca como usadas; `retrieved`: todas las recuperadas. |
+| `CITATION_MAX_SOURCES` | `5` | Tope de citas cuando el modelo no marca ningún fragmento. |
+| `CITATION_SCORE_RATIO` | `0.85` | En el respaldo, conserva los fragmentos con score ≥ mejor score × este valor. |
 
 ### Aplicación
 

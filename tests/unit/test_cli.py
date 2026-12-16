@@ -1,15 +1,22 @@
 """Pruebas unitarias para el CLI (interfaz de línea de comandos)."""
 
 import argparse
+import logging
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from devbook_rag.__main__ import _build_parser, _cmd_chat, _cmd_ingest, _cmd_reset
+from devbook_rag.__main__ import (
+    _build_parser,
+    _cmd_chat,
+    _cmd_ingest,
+    _cmd_reset,
+    _silenciar_logs_de_red,
+)
 from devbook_rag.config.settings import Settings
 from devbook_rag.container import Container
-from devbook_rag.domain.entities import Citation, LLMAnswer
+from devbook_rag.domain.entities import Citation, CitationsEvent, TokenEvent
 
 
 def test_build_parser_has_required_subcommand() -> None:
@@ -111,12 +118,15 @@ def test_chat_retorna_0_con_citas(tmp_path: Path) -> None:
     settings = Settings(qdrant_path=str(tmp_path / "qdrant"))
     container = Container(settings=settings)
 
-    mock_answer = LLMAnswer(
-        text="Respuesta de prueba",
-        citations=(Citation(page_number=42, text="texto de cita"),),
-    )
     mock_service = MagicMock()
-    mock_service.answer.return_value = mock_answer
+    mock_service.stream_answer.return_value = [
+        TokenEvent(text="Respuesta "),
+        TokenEvent(text="de prueba"),
+        CitationsEvent(
+            citations=(Citation(page_number=42, text="texto de cita"),),
+            retrieved_count=1,
+        ),
+    ]
 
     args = argparse.Namespace(pregunta="¿Qué es BVA?", top_k=4, book_id="mi-libro")
 
@@ -124,7 +134,7 @@ def test_chat_retorna_0_con_citas(tmp_path: Path) -> None:
         result = _cmd_chat(args, container)
 
     assert result == 0
-    mock_service.answer.assert_called_once_with("¿Qué es BVA?", top_k=4, book_id="mi-libro")
+    mock_service.stream_answer.assert_called_once_with("¿Qué es BVA?", top_k=4, book_id="mi-libro")
 
 
 def test_chat_muestra_titulo_del_libro_en_fuentes(tmp_path: Path, capsys) -> None:
@@ -133,10 +143,15 @@ def test_chat_muestra_titulo_del_libro_en_fuentes(tmp_path: Path, capsys) -> Non
     container = Container(settings=settings)
 
     mock_service = MagicMock()
-    mock_service.answer.return_value = LLMAnswer(
-        text="Respuesta de prueba",
-        citations=(Citation(page_number=42, text="texto de cita", book_title="Software Testing"),),
-    )
+    mock_service.stream_answer.return_value = [
+        TokenEvent(text="Respuesta de prueba"),
+        CitationsEvent(
+            citations=(
+                Citation(page_number=42, text="texto de cita", book_title="Software Testing"),
+            ),
+            retrieved_count=1,
+        ),
+    ]
 
     args = argparse.Namespace(pregunta="¿Qué es BVA?", top_k=4, book_id=None)
 
@@ -154,10 +169,13 @@ def test_chat_sin_titulo_muestra_solo_la_pagina(tmp_path: Path, capsys) -> None:
     container = Container(settings=settings)
 
     mock_service = MagicMock()
-    mock_service.answer.return_value = LLMAnswer(
-        text="Respuesta de prueba",
-        citations=(Citation(page_number=7, text="texto de cita"),),
-    )
+    mock_service.stream_answer.return_value = [
+        TokenEvent(text="Respuesta de prueba"),
+        CitationsEvent(
+            citations=(Citation(page_number=7, text="texto de cita"),),
+            retrieved_count=1,
+        ),
+    ]
 
     args = argparse.Namespace(pregunta="¿Qué es BVA?", top_k=4, book_id=None)
 
@@ -175,7 +193,7 @@ def test_chat_sin_top_k_usa_none(tmp_path: Path) -> None:
     container = Container(settings=settings)
 
     mock_service = MagicMock()
-    mock_service.answer.return_value = LLMAnswer(text="respuesta")
+    mock_service.stream_answer.return_value = [TokenEvent(text="respuesta")]
 
     args = argparse.Namespace(pregunta="¿Qué es BVA?", top_k=None, book_id=None)
 
@@ -183,7 +201,7 @@ def test_chat_sin_top_k_usa_none(tmp_path: Path) -> None:
         result = _cmd_chat(args, container)
 
     assert result == 0
-    mock_service.answer.assert_called_once_with("¿Qué es BVA?", top_k=None, book_id=None)
+    mock_service.stream_answer.assert_called_once_with("¿Qué es BVA?", top_k=None, book_id=None)
 
 
 def test_chat_exception_retorna_1(tmp_path: Path) -> None:
@@ -192,7 +210,7 @@ def test_chat_exception_retorna_1(tmp_path: Path) -> None:
     container = Container(settings=settings)
 
     mock_service = MagicMock()
-    mock_service.answer.side_effect = RuntimeError("fallo de red")
+    mock_service.stream_answer.side_effect = RuntimeError("fallo de red")
 
     args = argparse.Namespace(pregunta="¿Qué es BVA?", top_k=None, book_id=None)
 
@@ -200,6 +218,72 @@ def test_chat_exception_retorna_1(tmp_path: Path) -> None:
         result = _cmd_chat(args, container)
 
     assert result == 1
+
+
+def test_chat_imprime_la_respuesta_en_streaming(tmp_path: Path, capsys) -> None:
+    """La CLI imprime los tokens y luego las fuentes con el conteo."""
+    settings = Settings(qdrant_path=str(tmp_path / "qdrant"))
+    container = Container(settings=settings)
+
+    mock_service = MagicMock()
+    mock_service.stream_answer.return_value = [
+        TokenEvent(text="Hola "),
+        TokenEvent(text="mundo"),
+        CitationsEvent(
+            citations=(Citation(page_number=3, text="cita"),),
+            retrieved_count=70,
+        ),
+    ]
+
+    args = argparse.Namespace(pregunta="pregunta", top_k=70, book_id=None)
+
+    with patch.object(container, "chat_service", return_value=mock_service):
+        result = _cmd_chat(args, container)
+
+    assert result == 0
+    salida = capsys.readouterr().out
+    assert "Hola mundo" in salida
+    assert "Fuentes (1 de 70 fragmentos recuperados)" in salida
+
+
+def test_chat_ordena_fuentes_por_pagina_y_colapsa_saltos(tmp_path: Path, capsys) -> None:
+    """Las fuentes se listan por página y en una sola línea."""
+    settings = Settings(qdrant_path=str(tmp_path / "qdrant"))
+    container = Container(settings=settings)
+
+    mock_service = MagicMock()
+    mock_service.stream_answer.return_value = [
+        TokenEvent(text="  respuesta"),
+        CitationsEvent(
+            citations=(
+                Citation(page_number=99, text="texto\ncon saltos"),
+                Citation(page_number=12, text="otro texto"),
+            ),
+            retrieved_count=2,
+        ),
+    ]
+
+    args = argparse.Namespace(pregunta="pregunta", top_k=2, book_id=None)
+
+    with patch.object(container, "chat_service", return_value=mock_service):
+        result = _cmd_chat(args, container)
+
+    assert result == 0
+    salida = capsys.readouterr().out
+    assert "--- Respuesta ---\nrespuesta" in salida
+    assert "[1] Página 12: otro texto" in salida
+    assert "[2] Página 99: texto con saltos" in salida
+
+
+def test_logs_de_red_silenciados_salvo_en_debug() -> None:
+    """httpx y httpcore no imprimen peticiones salvo que LOG_LEVEL sea DEBUG."""
+    _silenciar_logs_de_red("INFO")
+    assert logging.getLogger("httpx").level == logging.WARNING
+    assert logging.getLogger("httpcore").level == logging.WARNING
+
+    logging.getLogger("httpx").setLevel(logging.NOTSET)
+    _silenciar_logs_de_red("DEBUG")
+    assert logging.getLogger("httpx").level == logging.NOTSET
 
 
 def test_reset_force_removes_qdrant_path(tmp_path: Path) -> None:

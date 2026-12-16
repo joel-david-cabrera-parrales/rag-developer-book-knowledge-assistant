@@ -7,6 +7,7 @@ dominio.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator, Sequence
 
 from devbook_rag.config.settings import Settings
@@ -34,10 +35,19 @@ Instrucciones estrictas:
 3. Usa Markdown para formatear (negritas, listas, bloques de código).
 4. No mezcles versiones de librerías ni inventes sintaxis.
 5. Responde de manera detallada y exhaustiva, explica con ejemplos, desarrolla cada punto a fondo.
+6. Cada vez que uses información de un fragmento, escribe justo después la referencia
+   en el formato [F<n>], por ejemplo [F3], donde <n> es el número del fragmento tal
+   como aparece en el contexto. Usa solo números de fragmentos que existan en el
+   contexto y nunca inventes referencias.
 
 Contexto del libro:
 {context}
 """
+
+# Marcadores con los que el modelo señala qué fragmentos usó: [F3], [F3, F4]
+# o [Fragmento 3]. Se aceptan dentro de cualquier grupo entre corchetes.
+_MARKER_GROUP = re.compile(r"\[([^\[\]]{1,120})\]")
+_MARKER_ITEM = re.compile(r"(?:fragmento|f)\s*[-:]?\s*(\d+)", re.IGNORECASE)
 
 
 class ChatService:
@@ -124,6 +134,59 @@ class ChatService:
             for r in retrieved
         )
 
+    def _fragment_references(self, texto: str) -> list[int]:
+        """Extrae los números de fragmento que el modelo marcó en la respuesta."""
+        indices: list[int] = []
+        for grupo in _MARKER_GROUP.findall(texto):
+            for numero in _MARKER_ITEM.findall(grupo):
+                indice = int(numero)
+                if indice not in indices:
+                    indices.append(indice)
+        return indices
+
+    def _fallback_chunks(self, retrieved: Sequence[RetrievedChunk]) -> list[RetrievedChunk]:
+        """Respaldo sin marcas: filtra por score relativo al mejor y aplica el tope."""
+        if not retrieved:
+            return []
+        mejor = max(r.score for r in retrieved)
+        umbral = max(
+            self._settings.min_relevance_score,
+            mejor * self._settings.citation_score_ratio,
+        )
+        seleccionados = [r for r in retrieved if r.score >= umbral]
+        if not seleccionados:
+            seleccionados = [max(retrieved, key=lambda r: r.score)]
+        return seleccionados[: self._settings.citation_max_sources]
+
+    @staticmethod
+    def _dedupe_by_page(retrieved: Sequence[RetrievedChunk]) -> list[RetrievedChunk]:
+        """Conserva el primer fragmento de cada página."""
+        vistos: set[int] = set()
+        salida: list[RetrievedChunk] = []
+        for r in retrieved:
+            pagina = r.chunk.page_number
+            if pagina in vistos:
+                continue
+            vistos.add(pagina)
+            salida.append(r)
+        return salida
+
+    def _select_citations(
+        self,
+        retrieved: Sequence[RetrievedChunk],
+        answer_text: str,
+    ) -> tuple[Citation, ...]:
+        """Citas de las fuentes efectivamente usadas en la respuesta."""
+        if self._settings.citation_mode == "retrieved":
+            return self._build_citations(retrieved)
+
+        indices = [i for i in self._fragment_references(answer_text) if 1 <= i <= len(retrieved)]
+        if indices:
+            usados = [retrieved[i - 1] for i in sorted(indices)]
+        else:
+            usados = self._fallback_chunks(retrieved)
+        return self._build_citations(self._dedupe_by_page(usados))
+
     def answer(
         self,
         question: str,
@@ -157,9 +220,13 @@ class ChatService:
             return LLMAnswer(text=answer.text, citations=())
 
         # Enriquecer con citas obligatorias basadas en el contexto recuperado
-        citations = self._build_citations(retrieved)
+        citations = self._select_citations(retrieved, answer.text)
 
-        return LLMAnswer(text=answer.text, citations=citations)
+        return LLMAnswer(
+            text=answer.text,
+            citations=citations,
+            retrieved_count=len(retrieved),
+        )
 
     def stream(
         self,
@@ -218,10 +285,13 @@ class ChatService:
         # La abstención del modelo solo se conoce al final: se evalúa sobre el
         # texto acumulado para no adjuntar citas a una respuesta de abstención.
         if self._es_abstencion("".join(fragments)):
-            yield CitationsEvent(citations=())
+            yield CitationsEvent(citations=(), retrieved_count=len(retrieved))
             return
 
-        yield CitationsEvent(citations=self._build_citations(retrieved))
+        yield CitationsEvent(
+            citations=self._select_citations(retrieved, "".join(fragments)),
+            retrieved_count=len(retrieved),
+        )
 
     def _build_context(self, retrieved: Sequence[RetrievedChunk]) -> str:
         """Construye el bloque de contexto a partir de los fragmentos."""

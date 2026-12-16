@@ -530,7 +530,7 @@ class TestChatServiceStreamAnswer:
         events = list(service.stream_answer("pregunta"))
 
         assert events[0] == TokenEvent(text=settings.abstention_message)
-        assert events[-1] == CitationsEvent(citations=())
+        assert events[-1] == CitationsEvent(citations=(), retrieved_count=1)
 
     def test_stream_answer_detects_abstention_across_fragments(self, settings) -> None:
         """La abstención se evalúa sobre el texto acumulado, no por fragmento."""
@@ -543,7 +543,7 @@ class TestChatServiceStreamAnswer:
 
         events = list(service.stream_answer("pregunta"))
 
-        assert events[-1] == CitationsEvent(citations=())
+        assert events[-1] == CitationsEvent(citations=(), retrieved_count=1)
 
     def test_stream_answer_includes_context_in_prompt(self, settings) -> None:
         service, llm = self._service(settings, results=self._retrieved())
@@ -553,3 +553,121 @@ class TestChatServiceStreamAnswer:
         assert len(llm.stream_messages) == 1
         system_messages = [m for m in llm.stream_messages[0] if m.role == "system"]
         assert "concepto de testing" in system_messages[0].content
+
+
+class TestChatServiceCitasUsadas:
+    """Solo se citan las fuentes que el modelo marca como usadas."""
+
+    def _service(
+        self,
+        settings,
+        retrieved: list[RetrievedChunk],
+        texto: str,
+    ) -> ChatService:
+        retrieval = FakeRetrievalService(results=retrieved)
+        llm = FakeLLM()
+        llm.answer = LLMAnswer(text=texto, citations=())
+        return ChatService(
+            retrieval_service=retrieval,  # type: ignore[arg-type]
+            llm=llm,
+            settings=settings,
+        )
+
+    def _retrieved(self, paginas_scores: list[tuple[int, float]]) -> list[RetrievedChunk]:
+        return [
+            RetrievedChunk(
+                chunk=DocumentChunk(id=f"c{i}", text=f"texto {i}", page_number=pagina),
+                score=score,
+            )
+            for i, (pagina, score) in enumerate(paginas_scores, start=1)
+        ]
+
+    def test_solo_cita_los_fragmentos_marcados(self, settings) -> None:
+        """Con k alto, solo se cita el fragmento que el modelo marcó."""
+        retrieved = self._retrieved([(10, 0.9), (20, 0.8), (30, 0.7)])
+        service = self._service(settings, retrieved, "Según el libro, el concepto es este [F2].")
+
+        answer = service.answer("pregunta")
+
+        assert len(answer.citations) == 1
+        assert answer.citations[0].page_number == 20
+        assert answer.retrieved_count == 3
+
+    def test_marcadores_multiples_conservan_orden_de_relevancia(self, settings) -> None:
+        retrieved = self._retrieved([(10, 0.9), (20, 0.8), (30, 0.7)])
+        service = self._service(settings, retrieved, "Primero [F3] y después [F1].")
+
+        answer = service.answer("pregunta")
+
+        assert [c.page_number for c in answer.citations] == [10, 30]
+
+    def test_marcadores_fuera_de_rango_se_ignoran(self, settings) -> None:
+        """Un número inexistente no inventa citas: se usa el respaldo."""
+        retrieved = self._retrieved([(10, 0.9), (20, 0.5)])
+        service = self._service(settings, retrieved, "Respuesta con marca inventada [F9].")
+
+        answer = service.answer("pregunta")
+
+        assert [c.page_number for c in answer.citations] == [10]
+
+    def test_sin_marcadores_filtra_por_score_relativo(self, settings) -> None:
+        retrieved = self._retrieved([(10, 0.9), (20, 0.5), (30, 0.4)])
+        service = self._service(settings, retrieved, "respuesta generada")
+
+        answer = service.answer("pregunta")
+
+        assert [c.page_number for c in answer.citations] == [10]
+
+    def test_respaldo_aplica_el_tope_de_citas(self, settings) -> None:
+        retrieved = self._retrieved([(i, 0.9) for i in range(1, 9)])
+        service = self._service(settings, retrieved, "respuesta sin marcas")
+
+        answer = service.answer("pregunta")
+
+        assert len(answer.citations) == settings.citation_max_sources
+
+    def test_deduplica_fragmentos_de_la_misma_pagina(self, settings) -> None:
+        retrieved = self._retrieved([(12, 0.9), (12, 0.85), (20, 0.8)])
+        service = self._service(settings, retrieved, "Usa [F1] y [F2].")
+
+        answer = service.answer("pregunta")
+
+        assert [c.page_number for c in answer.citations] == [12]
+
+    def test_modo_retrieved_conserva_todas_las_recuperadas(self, settings) -> None:
+        settings.citation_mode = "retrieved"
+        retrieved = self._retrieved([(10, 0.9), (20, 0.8), (30, 0.7)])
+        service = self._service(settings, retrieved, "respuesta sin marcas")
+
+        answer = service.answer("pregunta")
+
+        assert len(answer.citations) == 3
+
+    def test_prompt_pide_marcar_los_fragmentos_usados(self, settings) -> None:
+        retrieval = FakeRetrievalService(results=self._retrieved([(10, 0.9)]))
+        llm = FakeLLM()
+        service = ChatService(
+            retrieval_service=retrieval,  # type: ignore[arg-type]
+            llm=llm,
+            settings=settings,
+        )
+
+        service.answer("pregunta")
+
+        system_messages = [m for m in llm.messages_received[0] if m.role == "system"]
+        assert "[F<n>]" in system_messages[0].content
+
+    def test_stream_answer_solo_cita_los_marcados(self, settings) -> None:
+        retrieval = FakeRetrievalService(results=self._retrieved([(10, 0.9), (20, 0.8)]))
+        llm = StreamingLLM(["Según el libro ", "el concepto es este [F2]."])
+        service = ChatService(
+            retrieval_service=retrieval,  # type: ignore[arg-type]
+            llm=llm,
+            settings=settings,
+        )
+
+        events = list(service.stream_answer("pregunta"))
+
+        final = events[-1]
+        assert isinstance(final, CitationsEvent)
+        assert [c.page_number for c in final.citations] == [20]

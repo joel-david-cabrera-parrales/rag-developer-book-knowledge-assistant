@@ -13,3 +13,4 @@ class LLMAnswer:
 
     text: str
     citations: tuple[Citation, ...] = ()
+    retrieved_count: int = 0

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings
 
 
@@ -68,6 +68,11 @@ class Settings(BaseSettings):
 
     # Respuesta
     abstention_message: str = "Esta información no se encuentra en el libro proporcionado"
+
+    # Citas
+    citation_mode: Literal["used", "retrieved"] = "used"
+    citation_max_sources: int = Field(default=5, ge=1)
+    citation_score_ratio: float = Field(default=0.85, gt=0.0, le=1.0)
 
     # Aplicación
     app_env: str = "local"

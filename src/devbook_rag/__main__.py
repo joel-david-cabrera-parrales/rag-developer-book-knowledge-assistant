@@ -14,8 +14,21 @@ from pathlib import Path
 from devbook_rag import __version__
 from devbook_rag.config.settings import Settings
 from devbook_rag.container import Container
+from devbook_rag.domain.entities import Citation, CitationsEvent, TokenEvent
 
 logger = logging.getLogger(__name__)
+
+
+def _silenciar_logs_de_red(log_level: str) -> None:
+    """Evita que httpx y httpcore impriman cada petición HTTP en la salida.
+
+    Esas líneas aparecen antes de la respuesta y la ensucian. Solo se
+    conservan cuando el nivel de logging es DEBUG.
+    """
+    if log_level.upper() == "DEBUG":
+        return
+    for nombre in ("httpx", "httpcore"):
+        logging.getLogger(nombre).setLevel(logging.WARNING)
 
 
 def _cmd_ingest(args: argparse.Namespace, container: Container) -> int:
@@ -49,20 +62,38 @@ def _cmd_ingest(args: argparse.Namespace, container: Container) -> int:
 
 
 def _cmd_chat(args: argparse.Namespace, container: Container) -> int:
-    """Ejecuta una consulta de chat."""
+    """Ejecuta una consulta de chat mostrando la respuesta en streaming."""
     try:
         service = container.chat_service()
-        answer = service.answer(
+        print("\n--- Respuesta ---")
+        citations: tuple[Citation, ...] = ()
+        retrieved_count = 0
+        imprimio = False
+        for event in service.stream_answer(
             args.pregunta,
             top_k=args.top_k,
             book_id=args.book_id,
-        )
-        print("\n--- Respuesta ---")
-        print(answer.text)
-        if answer.citations:
-            print("\n--- Fuentes ---")
-            for i, citation in enumerate(answer.citations, start=1):
-                text = citation.text
+        ):
+            if isinstance(event, TokenEvent):
+                texto = event.text if imprimio else event.text.lstrip(" ")
+                if texto:
+                    print(texto, end="", flush=True)
+                    imprimio = True
+            elif isinstance(event, CitationsEvent):
+                citations = event.citations
+                retrieved_count = event.retrieved_count
+        print()
+        if citations:
+            encabezado = "\n--- Fuentes ---"
+            if retrieved_count:
+                encabezado = (
+                    f"\n--- Fuentes ({len(citations)} de "
+                    f"{retrieved_count} fragmentos recuperados) ---"
+                )
+            print(encabezado)
+            ordenadas = sorted(citations, key=lambda c: c.page_number)
+            for i, citation in enumerate(ordenadas, start=1):
+                text = " ".join(citation.text.split())
                 if len(text) > 120:
                     text = text[:117] + "..."
                 titulo = f"{citation.book_title} — " if citation.book_title else ""
@@ -177,6 +208,7 @@ def main() -> None:
             logging.INFO,
         )
     )
+    _silenciar_logs_de_red(settings.log_level)
     parser = _build_parser()
     args = parser.parse_args()
 
