@@ -19,7 +19,7 @@ Responde preguntas usando exclusivamente el contenido de libros técnicos en PDF
 | :--- | :--- | :--- |
 | **Scaffold** | Estructura, dependencias, configuración `.env`, entrypoint | ✅ Completado |
 | **Fase 1 (MVP)** | Ingesta CLI · recuperación densa · prompt anti-alucinación · chat CLI | ✅ Completado |
-| **Fase 2** | UI Chainlit · multi-libro · búsqueda híbrida · reranking · Qdrant en Docker | 🚧 En curso (UI Chainlit) |
+| **Fase 2** | Interfaz web (por definir) · multi-libro · búsqueda híbrida · reranking · Qdrant en Docker | 🚧 En curso |
 
 ---
 
@@ -39,7 +39,7 @@ El MVP está completo: el sistema indexa libros en PDF, responde preguntas con t
 | Base vectorial | Qdrant (modo embebido en Fase 1) |
 | Embeddings | OpenAI `text-embedding-3-small` / Ollama `nomic-embed-text` |
 | Generador | OpenAI `gpt-4o-mini` / Ollama `llama3.1:8b` |
-| Interfaz | CLI (`devbook`) · Chainlit (Fase 2) |
+| Interfaz | CLI (`devbook`) |
 | Configuración | `pydantic-settings` + `.env` |
 
 ---
@@ -166,7 +166,6 @@ devbook 0.1.0
 | `devbook ingest <pdf>` | Procesa e indexa un PDF en Qdrant |
 | `devbook chat "<pregunta>"` | Consulta el libro indexado y responde con citas |
 | `devbook reset [--force]` | Elimina el índice vectorial embebido de Qdrant |
-| `chainlit run app/main.py --host 127.0.0.1 --port 8000` | Inicia la interfaz web local |
 | `pytest` | Tests unitarios e integración |
 | `ruff check .` | Linting |
 | `ruff format .` | Formateo |
@@ -198,35 +197,6 @@ Boundary Value Analysis (BVA) es una técnica de diseño de pruebas...
 [1] Software Testing — Página 42: Define Boundary Value Analysis como...
 [2] Software Testing — Página 45: Explica los casos extremos...
 ```
-
-## Interfaz web (Chainlit)
-
-La interfaz web consume `ChatService.stream_answer` a través del contenedor de dependencias: la lógica de abstención y de citas vive en el servicio, no en la UI.
-
-**Requisitos:** un libro ya indexado (`devbook ingest ...`) y el `.env` configurado con el proveedor de IA.
-
-**Arranque local:**
-
-```powershell
-chainlit run app/main.py --host 127.0.0.1 --port 8000
-```
-
-Si el entorno no está activado: `.\.venv\Scripts\chainlit.exe run app/main.py --host 127.0.0.1 --port 8000`.
-
-Qué hace:
-
-- Responde en *streaming*, token a token.
-- Al terminar, adjunta las fuentes como elementos que se abren al lado del mensaje, con libro, página y texto del fragmento.
-- Cuando la información no está en el libro, muestra la abstención sin fuentes.
-
-**Límites y seguridad:**
-
-- **Solo uso local.** Arranca siempre en `127.0.0.1`; no expongas la app en red.
-- **Sin subida de archivos.** `.chainlit/config.toml` está versionado con la subida espontánea desactivada y con orígenes limitados a `localhost`/`127.0.0.1`.
-- **Chainlit está archivado** y no recibe mantenimiento ni actualizaciones de seguridad. La vulnerabilidad [CVE-2026-110699](https://cert.pl/en/posts/2026/11/CVE-2026-110699/) (omisión del bloqueo de subida de archivos) no tiene parche: según el aviso, desactivar la subida solo afecta al frontend y los endpoints del backend siguen activos. Por eso la medida efectiva es no exponer la app en red.
-- **Qdrant embebido** bloquea `data/qdrant` mientras la UI está abierta: cierra la UI antes de usar la CLI (y viceversa).
-
-`.chainlit/translations/` y `.files/` siguen siendo estado local y están ignorados por git.
 
 ### Calidad de código
 
@@ -300,9 +270,6 @@ La columna *Default* refleja los valores por defecto del código (`Settings`). L
 
 ```
 .
-├── app/                    # Interfaz web con Chainlit
-│   ├── main.py             # Handlers de Chainlit (on_chat_start, on_message)
-│   └── ui/                 # Componentes: fuentes y streaming
 ├── data/
 │   ├── raw/                # PDFs originales (ignorados por git)
 │   └── qdrant/             # Índice vectorial embebido (ignorados por git)
@@ -341,9 +308,6 @@ El launcher de Windows solo registra las instalaciones que se instalaron con él
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 ```
-
-**`ImportError: cannot import name 'LogExporter' from 'opentelemetry.sdk._logs.export'`**  
-Conflicto entre `chainlit → literalai → traceloop-sdk` y `opentelemetry-sdk 1.46+`, que eliminó ese alias. El proyecto fija `opentelemetry-sdk>=1.38,<1.46` para evitarlo. Si actualizas dependencias a mano, mantén ese techo.
 
 **`portalocker` / "resource temporarily unavailable" al indexar**  
 Qdrant en modo embebido **bloquea `data/qdrant` mientras un proceso lo tiene abierto**. Cierra la app de chat antes de lanzar la ingesta (y viceversa). En Fase 2, con Qdrant en Docker, esto desaparece.

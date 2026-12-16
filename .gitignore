@@ -44,10 +44,7 @@ data/raw/*
 data/qdrant/*
 !data/qdrant/.gitkeep
 
-# Estado local de Chainlit (se versiona la configuracion segura)
-.chainlit/*
-!.chainlit/config.toml
-chainlit.md
+# Estado local de herramientas de UI
 .files/
 .streamlit/
 

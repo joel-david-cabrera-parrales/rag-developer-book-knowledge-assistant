@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.13"
 license = { text = "MIT" }
 authors = [{ name = "Joel Cabrera" }]
-keywords = ["rag", "llamaindex", "qdrant", "chainlit", "pdf"]
+keywords = ["rag", "llamaindex", "qdrant", "pdf"]
 classifiers = [
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
@@ -37,13 +37,6 @@ dependencies = [
   # --- Generacion ---
   "openai>=3.66,<4",
   "ollama>=0.3,<0.5",
-
-  # --- Interfaz ---
-  "chainlit>=2.11,<3",
-  # Workaround de cadena: chainlit -> literalai -> traceloop-sdk importa
-  # `LogExporter`, eliminado en opentelemetry-sdk 1.46. Sin este techo,
-  # `import chainlit` falla con ImportError.
-  "opentelemetry-sdk>=1.38,<1.46",
 
   # --- Configuracion / utilidades ---
   "pydantic-settings>=2.16,<3",
@@ -72,14 +65,14 @@ include = ["src/devbook_rag", "docs", "tests", "README.md"]
 [tool.ruff]
 line-length = 100
 target-version = "py313"
-src = ["src", "tests", "app"]
+src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "C4", "PTH", "RUF"]
 ignore = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["devbook_rag", "app"]
+known-first-party = ["devbook_rag"]
 
 [tool.ruff.format]
 quote-style = "double"
@@ -87,7 +80,7 @@ quote-style = "double"
 # ---------------------------------------------------------------- Pytest
 [tool.pytest.ini_options]
 minversion = "9.0"
-pythonpath = ["src", "."]
+pythonpath = ["src"]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 addopts = "-ra --strict-markers"
